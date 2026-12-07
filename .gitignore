@@ -1,3 +1,5 @@
 /target/
 /private-booking-photos/
 /.local-booking/
+.venv/
+__pycache__/
