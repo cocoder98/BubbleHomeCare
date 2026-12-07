@@ -1,5 +1,8 @@
 /target/
 /private-booking-photos/
 /.local-booking/
+/Project/private-booking-photos/
+/Project/db.sqlite3*
 .venv/
+.venv-*/
 __pycache__/

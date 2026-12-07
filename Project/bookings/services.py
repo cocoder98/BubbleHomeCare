@@ -1,0 +1,249 @@
+import json
+import logging
+import re
+from datetime import datetime, timezone
+from hashlib import sha256
+from uuid import uuid4
+
+from django.db import DatabaseError, IntegrityError, connection, transaction
+
+from .models import Booking, BookingItem, BookingItemPhoto, BookingStatusHistory, Service
+from .photos import InvalidPhoto, clean_up_photos, save_photo, validate_photos
+
+logger = logging.getLogger(__name__)
+
+
+class BookingError(ValueError):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+
+def required_text(value, limit, label):
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit:
+        raise BookingError(f"{label}을 확인해 주세요.")
+    return value.strip()
+
+
+def normalize_phone(value):
+    if not isinstance(value, str):
+        return ""
+    return re.sub(r"[\s-]", "", value)
+
+
+def normalize_booking(payload):
+    if not isinstance(payload, dict):
+        raise BookingError("예약 신청 내용을 확인해 주세요.")
+    name = required_text(payload.get("customerName"), 100, "고객명")
+    address = required_text(payload.get("visitAddress"), 300, "작업 주소")
+    phone = normalize_phone(payload.get("customerPhone"))
+    preferred = payload.get("preferredVisitAt")
+    note = payload.get("customerNote")
+    if (
+        not re.fullmatch(r"[0-9]{9,15}", phone)
+        or not isinstance(preferred, str)
+        or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.0{1,9})?)?",
+            preferred,
+        )
+        or (note is not None and (not isinstance(note, str) or len(note.strip()) > 4000))
+    ):
+        raise BookingError("휴대폰 번호, 희망 일시 또는 요청사항을 확인해 주세요.")
+    try:
+        preferred_date = datetime.fromisoformat(preferred)
+    except ValueError as error:
+        raise BookingError("희망 일시를 확인해 주세요.") from error
+    if preferred_date.year < 1000:
+        raise BookingError("희망 일시를 확인해 주세요.")
+
+    items = payload.get("items")
+    if not isinstance(items, list) or not items:
+        raise BookingError("서비스를 하나 이상 선택해 주세요.")
+    quantities = {}
+    for item in items:
+        if not isinstance(item, dict):
+            raise BookingError("서비스 코드와 수량을 확인해 주세요.")
+        code = item.get("serviceCode")
+        quantity = item.get("quantity")
+        if (
+            not isinstance(code, str)
+            or not re.fullmatch(r"[A-Z0-9_]{1,40}", code)
+            or type(quantity) is not int
+            or not 1 <= quantity <= 2_147_483_647
+            or code in quantities
+        ):
+            raise BookingError("서비스 코드, 중복 선택 또는 수량을 확인해 주세요.")
+        quantities[code] = quantity
+
+    # Keep the field order and date representation of the previous API's hash.
+    return {
+        "customerName": name,
+        "customerPhone": phone,
+        "visitAddress": address,
+        "preferredVisitAt": preferred_date.isoformat(timespec="seconds"),
+        "customerNote": (note or "").strip() or None,
+        "items": [
+            {"serviceCode": code, "quantity": quantity}
+            for code, quantity in sorted(quantities.items())
+        ],
+    }
+
+
+def booking_photos(files, booking):
+    photos = {}
+    selected = {item["serviceCode"] for item in booking["items"]}
+    for part, uploads in files.lists():
+        if part == "booking":
+            continue
+        if not part.startswith("photos.") or part[7:] not in selected:
+            raise BookingError("선택한 품목에만 사진을 첨부할 수 있습니다.")
+        try:
+            photos[part[7:]] = validate_photos(uploads)
+        except InvalidPhoto as error:
+            raise BookingError(str(error)) from error
+    return photos
+
+
+def fingerprint(booking, photos):
+    digests = {
+        code: sorted(photo.digest for photo in photos[code])
+        for code in sorted(photos)
+    }
+    encoded = json.dumps([booking, digests], ensure_ascii=False, separators=(",", ":"))
+    encoded = re.sub(
+        r"\\\\|\\u[0-9a-f]{4}|[\U00010000-\U0010ffff]",
+        jackson_escape,
+        encoded,
+    )
+    return sha256(encoded.encode()).hexdigest()
+
+
+def jackson_escape(match):
+    value = match.group()
+    if value.startswith("\\"):
+        return value[:2] + value[2:].upper()
+    codepoint = ord(value) - 0x10000
+    return f"\\u{0xD800 + (codepoint >> 10):04X}\\u{0xDC00 + (codepoint & 0x3FF):04X}"
+
+
+def receipt(booking):
+    return {
+        "receiptNo": booking.receipt_no,
+        "status": booking.status,
+        "items": [
+            {"serviceCode": item.service.code, "name": item.service.name, "quantity": item.quantity}
+            for item in booking.items.select_related("service").order_by("id")
+        ],
+    }
+
+
+def replay(booking, request_fingerprint):
+    if booking.request_fingerprint != request_fingerprint:
+        raise BookingError("같은 요청 키에 다른 내용이 제출되었습니다.", 409)
+    return receipt(booking)
+
+
+def insert_booking(key, booking, photos, request_fingerprint, receipt_no, created_files):
+    with transaction.atomic():
+        now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+        booked = Booking.objects.create(
+            receipt_no=receipt_no,
+            customer_name=booking["customerName"],
+            customer_phone=booking["customerPhone"],
+            visit_address=booking["visitAddress"],
+            preferred_visit_at=datetime.fromisoformat(booking["preferredVisitAt"]),
+            customer_note=booking["customerNote"],
+            status="RECEIVED",
+            created_at=now,
+            idempotency_key=key,
+            request_fingerprint=request_fingerprint,
+        )
+        codes = [item["serviceCode"] for item in booking["items"]]
+        services = {
+            service.code: service
+            for service in Service.objects.select_for_update().filter(code__in=codes, is_active=True).order_by("id")
+        }
+        if len(services) != len(codes):
+            raise BookingError("신청할 수 없는 서비스입니다.")
+        for item in booking["items"]:
+            code = item["serviceCode"]
+            booked_item = BookingItem.objects.create(
+                booking=booked, service=services[code], quantity=item["quantity"]
+            )
+            for photo in photos.get(code, []):
+                try:
+                    storage_key = save_photo(photo, created_files)
+                except OSError as error:
+                    raise BookingError("사진 저장에 실패했습니다.", 500) from error
+                BookingItemPhoto.objects.create(
+                    booking_item=booked_item,
+                    storage_key=storage_key,
+                    content_type=photo.content_type,
+                    file_size_bytes=len(photo.content),
+                    created_at=now,
+                )
+        BookingStatusHistory.objects.create(booking=booked, new_status=booked.status, changed_at=now)
+        return receipt(booked)
+
+
+def reconcile_photos(receipt_no, created_files):
+    if not created_files:
+        return
+    try:
+        if not connection.in_atomic_block:
+            connection.close()
+        committed = Booking.objects.filter(receipt_no=receipt_no).exists()
+    except DatabaseError:
+        logger.exception("Could not verify the booking commit for %s; retained photos", receipt_no)
+        return
+    if not committed:
+        clean_up_photos(created_files)
+
+
+def create_booking(key, payload, files):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", key):
+        raise BookingError("요청 키 형식이 올바르지 않습니다.")
+    booking = normalize_booking(payload)
+    photos = booking_photos(files, booking)
+    request_fingerprint = fingerprint(booking, photos)
+    existing = Booking.objects.filter(idempotency_key=key).first()
+    if existing:
+        return replay(existing, request_fingerprint)
+
+    receipt_no = f"BHC-{uuid4().hex.upper()}"
+    created_files = []
+    try:
+        return insert_booking(key, booking, photos, request_fingerprint, receipt_no, created_files)
+    except BookingError:
+        clean_up_photos(created_files)
+        raise
+    except DatabaseError as error:
+        reconcile_photos(receipt_no, created_files)
+        if isinstance(error, IntegrityError):
+            existing = Booking.objects.filter(idempotency_key=key).first()
+            if existing:
+                return replay(existing, request_fingerprint)
+        raise
+
+
+def lookup_booking(payload):
+    not_found = BookingError("일치하는 예약이 없습니다.", 404)
+    if not isinstance(payload, dict):
+        raise not_found
+    number = payload.get("receiptNo")
+    phone = normalize_phone(payload.get("customerPhone"))
+    if not isinstance(number, str) or not re.fullmatch(r"[0-9]{9,15}", phone):
+        raise not_found
+    number = number.strip().upper()
+    if not re.fullmatch(r"BHC-[A-F0-9]{32}", number):
+        raise not_found
+    booking = Booking.objects.filter(receipt_no=number, customer_phone=phone).first()
+    if not booking:
+        raise not_found
+    return {
+        **receipt(booking),
+        "preferredVisitAt": booking.preferred_visit_at.isoformat(timespec="seconds"),
+        "confirmedVisitAt": (
+            booking.confirmed_visit_at.isoformat(timespec="seconds") if booking.confirmed_visit_at else None
+        ),
+    }

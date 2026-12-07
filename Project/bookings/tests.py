@@ -1,0 +1,131 @@
+import json
+from contextlib import ExitStack
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError
+from django.test import TestCase, override_settings
+from PIL import Image
+
+from .models import Booking, BookingItem, BookingItemPhoto, BookingStatusHistory, Service
+
+
+class BookingTests(TestCase):
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        directory = stack.enter_context(TemporaryDirectory())
+        self.photos = Path(directory)
+        stack.enter_context(override_settings(BOOKING_PHOTO_DIR=self.photos))
+        self.payload = {
+            "customerName": "예약 고객",
+            "customerPhone": "010-1234-5678",
+            "visitAddress": "테스트 주소",
+            "preferredVisitAt": "2026-12-10T10:30:00",
+            "items": [{"serviceCode": "AC_WALL", "quantity": 2}],
+        }
+
+    def book(self, key="booking-test", photo=None, part="photos.AC_WALL"):
+        booking = SimpleUploadedFile(
+            "blob", json.dumps(self.payload).encode(), content_type="application/json"
+        )
+        upload = {"booking": booking}
+        if photo is not None:
+            upload[part] = SimpleUploadedFile("test.png", photo, content_type="image/png")
+        return self.client.post("/api/bookings", upload, headers={"Idempotency-Key": key})
+
+    def lookup(self, receipt, phone, address="192.0.2.1"):
+        return self.client.post(
+            "/api/bookings/lookup",
+            {"receiptNo": receipt, "customerPhone": phone},
+            content_type="application/json",
+            REMOTE_ADDR=address,
+        )
+
+    def png(self):
+        content = BytesIO()
+        Image.new("RGB", (1, 1)).save(content, "PNG")
+        return content.getvalue()
+
+    def test_page_and_catalog(self):
+        page = self.client.get("/")
+        self.assertContains(page, "/api/bookings")
+        self.assertEqual(page.content, self.client.get("/BubbleHomeCare.html").content)
+        catalog = self.client.get("/api/services").json()
+        self.assertEqual(len(catalog), 4)
+        self.assertIsNone(catalog[0]["basePrice"])
+
+    def test_booking_with_photo_replays_and_rejects_changed_request(self):
+        photo = self.png()
+        first = self.book(photo=photo)
+        self.assertEqual(first.status_code, 200)
+        self.payload["customerPhone"] = "010 1234 5678"
+        self.assertEqual(self.book(photo=photo).json(), first.json())
+        self.payload["items"][0]["quantity"] = 3
+        self.assertEqual(self.book(photo=photo).status_code, 409)
+        for model in (Booking, BookingItem, BookingItemPhoto, BookingStatusHistory):
+            self.assertEqual(model.objects.count(), 1)
+        stored = BookingItemPhoto.objects.get()
+        self.assertEqual(stored.content_type, "image/png")
+        self.assertEqual((self.photos / stored.storage_key).read_bytes(), photo)
+        self.assertEqual(self.client.get(f"/{stored.storage_key}").status_code, 404)
+
+    def test_existing_jackson_fingerprint_replays(self):
+        self.payload["customerName"] = "예약 😀"
+        first = self.book()
+        Booking.objects.update(
+            request_fingerprint="1ac0a2c1135e9a4dcef35c197fe8247b7f246bafb5a4ef4ba7612f2ac62fc42e"
+        )
+        self.payload["preferredVisitAt"] += ".000"
+        self.assertEqual(self.book().json(), first.json())
+
+    def test_lookup_requires_phone_and_omits_private_fields(self):
+        booking = self.book().json()
+        match = self.lookup(booking["receiptNo"], "010 1234 5678")
+        self.assertEqual(match.status_code, 200)
+        self.assertEqual(match.json()["preferredVisitAt"], "2026-12-10T10:30:00")
+        self.assertEqual(
+            set(match.json()), {"receiptNo", "status", "preferredVisitAt", "confirmedVisitAt", "items"}
+        )
+        wrong_phone = self.lookup(booking["receiptNo"], "01000000000")
+        wrong_number = self.lookup("BHC-" + "A" * 32, "01012345678")
+        self.assertEqual(wrong_phone.status_code, 404)
+        self.assertEqual(wrong_phone.content, wrong_number.content)
+
+    @override_settings(BOOKING_LOOKUP_MAX_PER_MINUTE=1)
+    def test_lookup_limit(self):
+        with patch("bookings.views.time", return_value=60):
+            self.assertEqual(self.lookup("missing", "01012345678", "192.0.2.2").status_code, 404)
+            self.assertEqual(self.lookup("missing", "01012345678", "192.0.2.2").status_code, 429)
+        with patch("bookings.views.time", return_value=120):
+            self.assertEqual(self.lookup("missing", "01012345678", "192.0.2.2").status_code, 404)
+
+    def test_invalid_quantity_inactive_service_and_photos(self):
+        self.payload["items"][0]["quantity"] = 0
+        self.assertEqual(self.book().status_code, 400)
+        self.payload["items"][0]["quantity"] = 1.0
+        self.assertEqual(self.book().status_code, 400)
+        self.payload["items"][0]["quantity"] = 1
+        self.assertEqual(self.book(photo=b"invalid").status_code, 400)
+        self.assertEqual(self.book(photo=self.png(), part="photos.AC_SYSTEM").status_code, 400)
+        Service.objects.filter(code="AC_WALL").update(is_active=False)
+        self.assertEqual(self.book().status_code, 400)
+        self.assertFalse(Booking.objects.exists())
+
+    def test_file_storage_failure_rolls_back_booking(self):
+        with patch("bookings.services.save_photo", side_effect=OSError("disk error")):
+            self.assertEqual(self.book(photo=self.png()).status_code, 500)
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(list(self.photos.iterdir()), [])
+
+    def test_database_failure_removes_only_new_photo(self):
+        existing = self.photos / "existing"
+        existing.write_bytes(b"preserve")
+        with patch("bookings.services.BookingStatusHistory.objects.create", side_effect=IntegrityError):
+            with self.assertLogs("bookings.views", level="ERROR"):
+                self.assertEqual(self.book(photo=self.png()).status_code, 500)
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(list(self.photos.iterdir()), [existing])
