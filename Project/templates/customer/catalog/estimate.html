@@ -1,0 +1,9 @@
+<form onsubmit="event.preventDefault();calculate();go('예약 신청')">
+        <label for="type">제품 유형</label><select id="type">${serviceOptions.map(({code, name}) =>
+            `<option value="${esc(code)}" ${code === draft.type ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>
+        <label for="qty">수량</label><input id="qty" type="number" min="1" max="2147483647" value="${draft.qty}" required>
+        ${field('모델명','model',candidate)}
+        <p id="estimate" class="metric">${service?.basePrice == null ? '가격 미확정' : money(service.basePrice * draft.qty)}</p>
+        <button type="button" onclick="if(this.form.reportValidity()) calculate()">예상 금액 계산</button>
+        <button class="primary">예약 신청으로</button>
+        <p class="muted">관리자 검토 후 최종 견적이 확정됩니다.</p></form>

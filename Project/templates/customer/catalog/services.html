@@ -1,0 +1,3 @@
+<div class="grid">${serviceOptions.map(service => card(esc(service.name),
+        `<p class="metric">${servicePrice(service)}</p><button class="primary" data-code="${esc(service.code)}"
+        onclick="draft.type=this.dataset.code;go('견적 신청')">선택하기</button>`)).join('')}</div>

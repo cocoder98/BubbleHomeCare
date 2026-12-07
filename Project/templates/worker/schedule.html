@@ -1,0 +1,1 @@
+<div class="card"><h2>기사 배정 일정</h2><p class="muted">전체 기사 배정 건을 시연합니다.</p></div>${data.filter(x=>x.tech!=='미배정'&&x.status!=='취소').map(x=>card(esc(x.time)+' · '+esc(x.name),`${info(x)}${btn('작업 상세',`openJob('${x.id}')`,true)}`)).join('')}

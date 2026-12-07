@@ -1,0 +1,4 @@
+<form onsubmit="submitLookup(event)">
+    <label for="lookup">접수번호</label><input id="lookup" value="${esc(receipt?.receiptNo)}" required>
+    <label for="lookupPhone">휴대폰 번호</label><input id="lookupPhone" type="tel" required>
+    <button class="primary">조회하기</button><div id="result" aria-live="polite"></div></form>

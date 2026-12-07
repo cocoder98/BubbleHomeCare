@@ -1,0 +1,22 @@
+<form onsubmit="book(event)" oninput="bookingKey=null">
+        <fieldset id="booking-fields"><legend>청소 서비스</legend>
+        ${serviceOptions.map(({code,name}, i) => {
+            const checked = code === draft.type;
+            return `<section data-item="${esc(code)}">
+                <label class="check"><input class="item-choice" type="checkbox" ${checked ? 'checked' : ''}
+                    onchange="toggleBookingItem(this)">${esc(name)}</label>
+                <div class="item-details" ${checked ? '' : 'hidden'}>
+                    <label for="item-qty-${i}">수량</label>
+                    <input id="item-qty-${i}" class="item-quantity" type="number" min="1" max="2147483647"
+                        value="${checked ? draft.qty : 1}" ${checked ? 'required' : 'disabled'}>
+                    <label for="item-photos-${i}">제품 사진 (선택)</label>
+                    <input id="item-photos-${i}" class="item-photos" type="file" multiple accept="image/*" ${checked ? '' : 'disabled'}>
+                </div></section>`;
+        }).join('')}
+        <label for="name">고객명</label><input id="name" maxlength="100" autocomplete="name" required>
+        <label for="phone">휴대폰 번호</label><input id="phone" type="tel" autocomplete="tel" required>
+        <label for="address">작업 주소</label><input id="address" maxlength="300" autocomplete="street-address" required>
+        <label for="date">희망 날짜</label><input id="date" type="date" required>
+        <label for="time">희망 시간 (서울)</label><input id="time" type="time" required>
+        <label for="note">요청사항</label><textarea id="note" maxlength="4000"></textarea>
+        <button class="primary">예약 접수</button></fieldset><p id="booking-message" role="status"></p></form>

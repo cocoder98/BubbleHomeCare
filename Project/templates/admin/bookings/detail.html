@@ -1,0 +1,1 @@
+${info(r)}${field('확정 견적 (원)','price',r.price,'number')}${btn('견적 확정',"update('price',Math.max(0,Number(val('price'))));update('status','견적 확정')",true)} ${btn('예약 확정',"update('status','예약 확정')",true)}${select('기사 배정','tech',['미배정','박기사','최기사'],r.tech)}${btn('배정 승인',"assign()",true)} ${btn('예약 취소',"update('status','취소')")}<p>${btn('작업 보고서 확인',"go('작업 관리')")}</p>

@@ -1,0 +1,1 @@
+${checklist.map((x,i)=>`<label class="check"><input type="checkbox" ${r.checks.includes(i)?'checked':''} onchange="toggleCheck(${i},this.checked)">${x}</label>`).join('')}${btn('사진 등록으로',"go('작업 사진')",true)}

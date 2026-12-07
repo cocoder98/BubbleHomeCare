@@ -1,0 +1,1 @@
+${field('고객명','cn')}<label>상담 내용</label><textarea id="ct"></textarea>${btn('등록',"records.push(val('cn')+' : '+val('ct'));render()",true)}${records.map(x=>`<p>${esc(x)}</p>`).join('')}

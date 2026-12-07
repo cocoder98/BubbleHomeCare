@@ -1,0 +1,1 @@
+${field('고객명 또는 예약번호','search')}${btn('검색',"document.getElementById('rows').innerHTML=table(data.filter(x=>(x.name+x.id).includes(val('search'))))")}<div id="rows">${table(data)}</div>

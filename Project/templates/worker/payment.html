@@ -1,0 +1,1 @@
+${info(r)}${select('현장 결제 방식','method',['현장 카드','계좌이체','온라인 PG'],r.method)}${btn('결제 기록',"current().method=val('method');update('pay','결제 완료')",true)}<p>실제 결제 없음</p>

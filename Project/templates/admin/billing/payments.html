@@ -1,0 +1,1 @@
+${table(data)}${info(r)}${select('결제 수단','method',['현장 카드','계좌이체','온라인 PG'],r.method)}${btn('결제 완료 기록',"current().method=val('method');update('pay','결제 완료')",true)} ${btn('환불 기록',"update('pay','환불')")}<p class="muted">실제 결제 및 환불은 발생하지 않습니다.</p>

@@ -1,0 +1,1 @@
+<div class="grid">${[['전체 예약',data.length],['미배정',data.filter(x=>x.tech==='미배정').length],['작업 완료',data.filter(x=>x.status==='작업 완료').length],['결제 완료',money(data.filter(x=>x.pay==='결제 완료').reduce((a,x)=>a+x.price,0))]].map(([k,v])=>card(k,`<div class="metric">${v}</div>`)).join('')}</div>${card('최근 예약',table(data))}
