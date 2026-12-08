@@ -75,3 +75,13 @@ BOOKING_PHOTO_FORMATS = {
 BOOKING_LOOKUP_MAX_PER_MINUTE = int(os.environ.get("BOOKING_LOOKUP_MAX_PER_MINUTE", "10"))
 BOOKING_MAX_REQUEST_BYTES = int(os.environ.get("BOOKING_MAX_REQUEST_BYTES", "105906176"))
 DATA_UPLOAD_MAX_NUMBER_FILES = int(os.environ.get("BOOKING_MAX_PARTS", "32"))
+
+TMAP_WEB_APP_KEY = os.environ.get("TMAP_WEB_APP_KEY", "").strip()
+if DEBUG and not TMAP_WEB_APP_KEY:
+    local_tmap_key = BASE_DIR.parent / ".local-booking" / "tmap-web-app-key"
+    if local_tmap_key.is_file():
+        TMAP_WEB_APP_KEY = local_tmap_key.read_text(encoding="utf-8").strip()
+
+# The local project key also has TMS access. Production settings keep the services separate.
+TMAP_TMS_APP_KEY = os.environ.get("TMAP_TMS_APP_KEY", TMAP_WEB_APP_KEY if DEBUG else "").strip()
+TMAP_TMS_START_TIME = os.environ.get("TMAP_TMS_START_TIME", "080000")

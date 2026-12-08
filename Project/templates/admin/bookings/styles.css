@@ -1,0 +1,142 @@
+.dispatch-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 12px;
+}
+
+.dispatch-filters label {
+    margin: 0;
+    min-width: 150px;
+}
+
+.dispatch-filters :is(select, input) {
+    display: block;
+    margin-top: 4px;
+}
+
+.dispatch-layout {
+    display: grid;
+    grid-template-columns: minmax(250px, 2fr) minmax(0, 3fr);
+    gap: 16px;
+}
+
+.dispatch-layout .card {
+    min-width: 0;
+    padding: 16px;
+}
+
+.dispatch-layout h2 {
+    font-size: 19px;
+}
+
+#dispatch-map {
+    display: block;
+    width: 100%;
+    border: 0;
+    height: clamp(280px, 50vh, 470px);
+    background: #eaf0f8;
+    border-radius: 10px;
+}
+
+#dispatch-map-message,
+#dispatch-feedback {
+    margin: 8px 0 0;
+}
+
+.dispatch-heading,
+.dispatch-bulk,
+.dispatch-assignment {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.dispatch-bulk {
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.dispatch-bulk select {
+    width: auto;
+}
+
+.dispatch-route-form {
+    align-items: end;
+}
+
+.dispatch-route-form label {
+    margin: 0;
+}
+
+.dispatch-route-form input {
+    display: block;
+    width: 74px;
+}
+
+#dispatch-plan select {
+    width: auto;
+}
+
+.dispatch-bulk button:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+#dispatch-rows input[type="checkbox"] {
+    width: auto;
+    margin: 0;
+    vertical-align: middle;
+}
+
+#dispatch-plan {
+    max-width: min(680px, calc(100% - 32px));
+    max-height: 85vh;
+    border: 1px solid #e0e7ef;
+    border-radius: 12px;
+    color: #14243b;
+}
+
+#dispatch-plan::backdrop {
+    background: #10243e66;
+}
+
+#dispatch-plan form {
+    display: flex;
+    justify-content: end;
+    gap: 8px;
+}
+
+.dispatch-heading {
+    justify-content: space-between;
+}
+
+.dispatch-assignment select {
+    min-width: 92px;
+}
+
+.dispatch-layout th,
+.dispatch-layout td {
+    padding: 10px 8px;
+}
+
+.dispatch-layout td small {
+    display: block;
+}
+
+.dispatch-layout tr:focus,
+.dispatch-layout tr:focus-within {
+    background: #edf4ff;
+    outline-offset: -2px;
+}
+
+.dispatch-layout td button,
+.dispatch-layout td select {
+    padding: 6px 8px;
+}
+
+@media (max-width: 1080px) {
+    .dispatch-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

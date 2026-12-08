@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>예약 방문 위치 지도</title>
+    <style>
+        html, body, #tmap { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+        .dispatch-pin {
+            display: grid;
+            place-items: center;
+            box-sizing: border-box;
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            border: 2px solid white;
+            border-radius: 50%;
+            background: #2563eb;
+            box-shadow: 0 1px 5px #14243b55;
+            color: white;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .dispatch-pin-unassigned { background: #a35308; }
+    </style>
+    {% if tmap_sdk_url %}<script src="{{ tmap_sdk_url }}" referrerpolicy="strict-origin-when-cross-origin"></script>{% endif %}
+</head>
+<body>
+<div id="tmap"></div>
+<script>
+    if (!window.Tmapv2?.Map) {
+        window.dispatchMapError = {% if tmap_sdk_url %}'T map을 불러오지 못했습니다. 예약 표에서 기사 배정을 계속할 수 있습니다.'{% else %}'T map 웹 지도 앱 키가 설정되지 않았습니다.'{% endif %};
+    } else {
+        const defaultCenter = new Tmapv2.LatLng(37.71, 126.80);
+        const map = new Tmapv2.Map('tmap', {center: defaultCenter, zoom: 11, width: '100%', height: '100%'});
+        let markers = [];
+        let visitsByNumber = new Map();
+        document.getElementById('tmap').addEventListener('click', event => {
+            const pin = event.target.closest('button[data-visit]');
+            if (pin) visitsByNumber.get(pin.dataset.visit)?.focusRow();
+        }, true);
+
+        window.showDispatchReservations = function(visits) {
+            markers.forEach(marker => marker.setMap(null));
+            visitsByNumber = new Map(visits.map(visit => [String(visit.number), visit]));
+            const bounds = new Tmapv2.LatLngBounds();
+            markers = visits.map(({coordinates, label, number, unassigned}) => {
+                const position = new Tmapv2.LatLng(...coordinates);
+                bounds.extend(position);
+                const pin = document.createElement('button');
+                pin.type = 'button';
+                pin.className = unassigned ? 'dispatch-pin dispatch-pin-unassigned' : 'dispatch-pin';
+                pin.dataset.visit = number;
+                pin.textContent = number;
+                pin.title = label;
+                pin.setAttribute('aria-label', label);
+                return new Tmapv2.Marker({
+                    position,
+                    map,
+                    iconHTML: pin.outerHTML,
+                });
+            });
+
+            if (markers.length > 1) {
+                map.fitBounds(bounds);
+                if (map.getZoom() > 14) map.setZoom(14);
+            } else {
+                map.setCenter(markers[0]?.getPosition() || defaultCenter);
+                map.setZoom(markers.length ? 14 : 11);
+            }
+        };
+    }
+</script>
+</body>
+</html>

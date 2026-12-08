@@ -1,1 +1,1 @@
-<p>박기사 · 벽걸이/스탠드 · 근무 가능</p><p>최기사 · 시스템형 · 근무 가능</p>
+${technicians.map(({name, skills}) => `<p>${esc(name)} · ${esc(skills)} · 근무 가능</p>`).join('')}
