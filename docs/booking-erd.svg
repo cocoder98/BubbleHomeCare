@@ -80,7 +80,7 @@
   <text x="36" y="625" font-size="14" font-weight="400" font-family="Arial, sans-serif" fill="#000000">is_active</text>
   <text x="204" y="625" font-size="14" font-weight="400" font-family="Arial, sans-serif" fill="#000000">BOOLEAN</text>
   <text x="326" y="625" font-size="11" font-weight="400" font-family="Arial, sans-serif" fill="#000000">Django 기본값 TRUE</text>
-  <rect x="510" y="52" width="442" height="150" fill="#ffffff" stroke="#64748b" />
+  <rect x="510" y="52" width="442" height="178" fill="#ffffff" stroke="#64748b" />
   <rect x="511" y="53" width="440" height="37" fill="#d8efff" />
   <text x="522" y="77" font-size="17" font-weight="700" font-family="Arial, sans-serif" fill="#000000">booking_items</text>
   <path d="M510 90 H952" stroke="#e2e8f0" />
@@ -92,16 +92,20 @@
   <text x="522" y="137" font-size="14" font-weight="400" font-family="Arial, sans-serif" fill="#000000">booking_id</text>
   <text x="690" y="137" font-size="14" font-weight="400" font-family="Arial, sans-serif" fill="#000000">BIGINT</text>
   <text x="783" y="137" font-size="12" font-weight="700" font-family="Arial, sans-serif" fill="#000000">FK</text>
-  <text x="812" y="137" font-size="11" font-weight="400" font-family="Arial, sans-serif" fill="#000000">bookings.id *</text>
+  <text x="812" y="137" font-size="11" font-weight="400" font-family="Arial, sans-serif" fill="#000000">bookings.id</text>
   <path d="M510 146 H952" stroke="#e2e8f0" />
   <text x="522" y="165" font-size="14" font-weight="400" font-family="Arial, sans-serif" fill="#000000">service_id</text>
   <text x="690" y="165" font-size="14" font-weight="400" font-family="Arial, sans-serif" fill="#000000">BIGINT</text>
   <text x="783" y="165" font-size="12" font-weight="700" font-family="Arial, sans-serif" fill="#000000">FK</text>
-  <text x="812" y="165" font-size="11" font-weight="400" font-family="Arial, sans-serif" fill="#000000">services.id *</text>
+  <text x="812" y="165" font-size="11" font-weight="400" font-family="Arial, sans-serif" fill="#000000">services.id / NULL</text>
   <path d="M510 174 H952" stroke="#e2e8f0" />
-  <text x="522" y="193" font-size="14" font-weight="400" font-family="Arial, sans-serif" fill="#000000">quantity</text>
-  <text x="690" y="193" font-size="14" font-weight="400" font-family="Arial, sans-serif" fill="#000000">INT</text>
-  <text x="812" y="193" font-size="11" font-weight="400" font-family="Arial, sans-serif" fill="#000000">UNSIGNED / CHECK 1 이상</text>
+  <text x="522" y="193" font-size="14" font-weight="400" font-family="Arial, sans-serif" fill="#000000">label</text>
+  <text x="690" y="193" font-size="14" font-weight="400" font-family="Arial, sans-serif" fill="#000000">VARCHAR(100)</text>
+  <text x="812" y="193" font-size="11" font-weight="400" font-family="Arial, sans-serif" fill="#000000">NULL</text>
+  <path d="M510 202 H952" stroke="#e2e8f0" />
+  <text x="522" y="221" font-size="14" font-weight="400" font-family="Arial, sans-serif" fill="#000000">model_name</text>
+  <text x="690" y="221" font-size="14" font-weight="400" font-family="Arial, sans-serif" fill="#000000">VARCHAR(100)</text>
+  <text x="812" y="221" font-size="11" font-weight="400" font-family="Arial, sans-serif" fill="#000000">NULL</text>
   <rect x="996" y="52" width="442" height="206" fill="#ffffff" stroke="#64748b" />
   <rect x="997" y="53" width="440" height="37" fill="#d8efff" />
   <text x="1008" y="77" font-size="17" font-weight="700" font-family="Arial, sans-serif" fill="#000000">booking_item_photos</text>
@@ -152,5 +156,4 @@
   <path d="M510 606 H952" stroke="#e2e8f0" />
   <text x="522" y="625" font-size="14" font-weight="400" font-family="Arial, sans-serif" fill="#000000">changed_at</text>
   <text x="690" y="625" font-size="14" font-weight="400" font-family="Arial, sans-serif" fill="#000000">DATETIME(6)</text>
-  <text x="510" y="626" font-size="14" font-weight="400" font-family="Arial, sans-serif" fill="#000000">* UNIQUE (booking_id, service_id)</text>
 </svg>
