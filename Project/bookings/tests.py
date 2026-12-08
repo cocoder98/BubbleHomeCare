@@ -68,12 +68,37 @@ class BookingTests(TestCase):
         self.assertEqual(self.book(photo=photo).json(), first.json())
         self.payload["items"][0]["quantity"] = 3
         self.assertEqual(self.book(photo=photo).status_code, 409)
-        for model in (Booking, BookingItem, BookingItemPhoto, BookingStatusHistory):
+        for model in (Booking, BookingItemPhoto, BookingStatusHistory):
             self.assertEqual(model.objects.count(), 1)
+        self.assertEqual(BookingItem.objects.count(), 2)
+        self.assertEqual(first.json()["items"][0]["quantity"], 2)
         stored = BookingItemPhoto.objects.get()
         self.assertEqual(stored.content_type, "image/png")
         self.assertEqual((self.photos / stored.storage_key).read_bytes(), photo)
         self.assertEqual(self.client.get(f"/{stored.storage_key}").status_code, 404)
+
+    def test_individual_targets_keep_their_details_and_photos(self):
+        self.payload["items"] = [
+            {"serviceCode": "AC_WALL", "label": "Living room"},
+            {"serviceCode": "AC_WALL", "label": "Bedroom", "modelName": "Model B"},
+            {},
+        ]
+        first = self.book(photo=self.png(), part="photos.1")
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(self.book(photo=self.png(), part="photos.1").json(), first.json())
+        self.assertEqual(BookingItem.objects.count(), 3)
+        self.assertEqual(BookingItem.objects.filter(service__code="AC_WALL").count(), 2)
+        self.assertTrue(BookingItem.objects.filter(service__isnull=True).exists())
+        self.assertEqual(BookingItemPhoto.objects.get().booking_item.label, "Bedroom")
+        match = self.lookup(first.json()["receiptNo"], "01012345678")
+        self.assertEqual(match.json()["items"][1]["modelName"], "Model B")
+
+    def test_individual_target_limit_and_invalid_fields(self):
+        for items in ([{}] * 101, [{"modelName": "a" * 101}], [{"serviceCode": "BAD-CODE"}]):
+            with self.subTest(items=items[:1]):
+                self.payload["items"] = items
+                self.assertEqual(self.book().status_code, 400)
+        self.assertFalse(Booking.objects.exists())
 
     def test_existing_jackson_fingerprint_replays(self):
         self.payload["customerName"] = "예약 😀"

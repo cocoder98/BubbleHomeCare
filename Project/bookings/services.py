@@ -11,6 +11,7 @@ from .models import Booking, BookingItem, BookingItemPhoto, BookingStatusHistory
 from .photos import InvalidPhoto, clean_up_photos, save_photo, validate_photos
 
 logger = logging.getLogger(__name__)
+MAX_BOOKING_TARGETS = 100
 
 
 class BookingError(ValueError):
@@ -59,8 +60,13 @@ def normalize_booking(payload):
     items = payload.get("items")
     if not isinstance(items, list) or not items:
         raise BookingError("서비스를 하나 이상 선택해 주세요.")
+    legacy_items = any(isinstance(item, dict) and "quantity" in item for item in items)
     quantities = {}
+    targets = []
     for item in items:
+        if not legacy_items:
+            targets.append(normalize_target(item))
+            continue
         if not isinstance(item, dict):
             raise BookingError("서비스 코드와 수량을 확인해 주세요.")
         code = item.get("serviceCode")
@@ -71,10 +77,11 @@ def normalize_booking(payload):
             or type(quantity) is not int
             or not 1 <= quantity <= 2_147_483_647
             or code in quantities
+            or "label" in item
+            or "modelName" in item
         ):
             raise BookingError("서비스 코드, 중복 선택 또는 수량을 확인해 주세요.")
         quantities[code] = quantity
-
     # Keep the field order and date representation of the previous API's hash.
     return {
         "customerName": name,
@@ -82,16 +89,36 @@ def normalize_booking(payload):
         "visitAddress": address,
         "preferredVisitAt": preferred_date.isoformat(timespec="seconds"),
         "customerNote": (note or "").strip() or None,
-        "items": [
+        "items": targets if not legacy_items else [
             {"serviceCode": code, "quantity": quantity}
             for code, quantity in sorted(quantities.items())
         ],
     }
 
 
+def normalize_target(item):
+    if not isinstance(item, dict):
+        raise BookingError("작업 대상 형식을 확인해 주세요.")
+    code = item.get("serviceCode")
+    if code is not None and (not isinstance(code, str) or not re.fullmatch(r"[A-Z0-9_]{1,40}", code)):
+        raise BookingError("서비스 코드를 확인해 주세요.")
+    target = {"serviceCode": code}
+    for field in ("label", "modelName"):
+        value = item.get(field)
+        if value is not None and (not isinstance(value, str) or len(value.strip()) > 100):
+            raise BookingError("제품 구분명과 모델명은 100자까지 입력할 수 있습니다.")
+        target[field] = (value or "").strip() or None
+    return target
+
+
 def booking_photos(files, booking):
     photos = {}
-    selected = {item["serviceCode"] for item in booking["items"]}
+    items = booking["items"]
+    selected = (
+        {item["serviceCode"] for item in items}
+        if "quantity" in items[0]
+        else {str(index) for index in range(len(items))}
+    )
     for part, uploads in files.lists():
         if part == "booking":
             continue
@@ -127,13 +154,26 @@ def jackson_escape(match):
 
 
 def receipt(booking):
+    items = []
+    grouped = {}
+    for item in booking.items.select_related("service").order_by("id"):
+        service = item.service
+        entry = {
+            "serviceCode": service.code if service else None,
+            "name": service.name if service else None,
+            "quantity": 1,
+        }
+        if service is None or item.label or item.model_name:
+            items.append({**entry, "label": item.label, "modelName": item.model_name})
+        elif service.code in grouped:
+            grouped[service.code]["quantity"] += 1
+        else:
+            grouped[service.code] = entry
+            items.append(entry)
     return {
         "receiptNo": booking.receipt_no,
         "status": booking.status,
-        "items": [
-            {"serviceCode": item.service.code, "name": item.service.name, "quantity": item.quantity}
-            for item in booking.items.select_related("service").order_by("id")
-        ],
+        "items": items,
     }
 
 
@@ -158,19 +198,25 @@ def insert_booking(key, booking, photos, request_fingerprint, receipt_no, create
             idempotency_key=key,
             request_fingerprint=request_fingerprint,
         )
-        codes = [item["serviceCode"] for item in booking["items"]]
+        codes = {item["serviceCode"] for item in booking["items"] if item["serviceCode"] is not None}
         services = {
             service.code: service
             for service in Service.objects.select_for_update().filter(code__in=codes, is_active=True).order_by("id")
         }
         if len(services) != len(codes):
             raise BookingError("신청할 수 없는 서비스입니다.")
-        for item in booking["items"]:
+        for index, item in enumerate(booking["items"]):
             code = item["serviceCode"]
             booked_item = BookingItem.objects.create(
-                booking=booked, service=services[code], quantity=item["quantity"]
+                booking=booked, service=services.get(code), label=item.get("label"),
+                model_name=item.get("modelName"),
             )
-            for photo in photos.get(code, []):
+            BookingItem.objects.bulk_create([
+                BookingItem(booking=booked, service=services[code])
+                for _ in range(item.get("quantity", 1) - 1)
+            ])
+            photo_key = code if "quantity" in item else str(index)
+            for photo in photos.get(photo_key, []):
                 try:
                     storage_key = save_photo(photo, created_files)
                 except OSError as error:
@@ -209,6 +255,8 @@ def create_booking(key, payload, files):
     existing = Booking.objects.filter(idempotency_key=key).first()
     if existing:
         return replay(existing, request_fingerprint)
+    if sum(item.get("quantity", 1) for item in booking["items"]) > MAX_BOOKING_TARGETS:
+        raise BookingError("예약 한 건에는 작업 대상을 최대 100대까지 추가할 수 있습니다.")
 
     receipt_no = f"BHC-{uuid4().hex.upper()}"
     created_files = []
