@@ -30,15 +30,12 @@ class Booking(models.Model):
 
 class BookingItem(models.Model):
     booking = models.ForeignKey(Booking, on_delete=models.PROTECT, related_name="items")
-    service = models.ForeignKey(Service, on_delete=models.PROTECT)
-    quantity = models.PositiveIntegerField()
+    service = models.ForeignKey(Service, on_delete=models.PROTECT, null=True, blank=True)
+    label = models.CharField(max_length=100, null=True, blank=True)
+    model_name = models.CharField(max_length=100, null=True, blank=True)
 
     class Meta:
         db_table = "booking_items"
-        constraints = [
-            models.UniqueConstraint(fields=["booking", "service"], name="unique_booking_service"),
-            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="positive_booking_quantity"),
-        ]
 
 
 class BookingItemPhoto(models.Model):
