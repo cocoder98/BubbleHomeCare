@@ -1,0 +1,19 @@
+<h1>작업 전후</h1>
+<section class="card">
+    <label for="case-filter">서비스 유형</label>
+    <select id="case-filter" onchange="filterWorkCases(this)">
+        <option value="">전체 서비스</option>
+        ${serviceOptions.map(service => `<option value="${esc(service.code)}">${esc(service.name)}</option>`).join('')}
+    </select>
+    <p id="case-empty" role="status">등록된 공개 작업 사례가 없습니다.</p>
+    <details id="sample-case" data-service="AC_WALL">
+        <summary>작업 사례 화면 예시</summary>
+        <h2>벽걸이 에어컨 청소</h2>
+        <p>필터와 커버의 작업 전후를 같은 위치에서 비교하는 예시입니다.</p>
+        <div class="grid customer-grid gallery-pair">
+            <figure><div>사진 등록 예정</div><figcaption>작업 전</figcaption></figure>
+            <figure><div>사진 등록 예정</div><figcaption>작업 후</figcaption></figure>
+        </div>
+        ${btn('이 서비스 예약하기', "startBooking('AC_WALL')", true)}
+    </details>
+</section>

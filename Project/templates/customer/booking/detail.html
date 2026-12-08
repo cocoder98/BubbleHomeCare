@@ -1,0 +1,21 @@
+<div class="dialog-header">
+    <div><h2 id="booking-detail-title" tabindex="-1">예약정보 · ${esc(booking.receiptNo)}</h2>
+    <span class="tag">${esc(booking.status)}</span></div>
+    <button type="button" data-close autofocus>닫기</button>
+</div>
+${editing ? `<form class="dialog-content">
+    <div class="dialog-body">
+        <fieldset><legend tabindex="-1">작업 대상 수정</legend>${bookingTargets(booking.items)}</fieldset>
+        ${visitFields(booking, false)}
+    </div>
+    <div class="customer-actions dialog-actions"><button type="button" data-cancel>수정 취소</button><button class="primary">변경 저장</button></div>
+</form>` : `<div class="dialog-content">
+    <div class="dialog-body">${detail}
+        <p>${canEdit ? '고객명·휴대폰 번호 변경은 상담으로 문의해 주세요.' : '확정된 일정이나 예약 정보를 변경하려면 상담으로 문의해 주세요.'}</p>
+        <p id="detail-status" role="status"></p>
+    </div>
+    <div class="customer-actions dialog-actions">
+        <button type="button" data-support>상담하기</button>
+        ${canEdit ? '<button type="button" class="primary" data-edit>수정하기</button>' : ''}
+    </div>
+</div>`}

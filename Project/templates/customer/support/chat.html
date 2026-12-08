@@ -1,1 +1,14 @@
-<div>${chat.map(x=>`<p>${esc(x)}</p>`).join('')}</div>${field('문의 내용','message')}${btn('전송',"chatSend()",true)}<p>전화 상담: 실제 연락처 미확정</p>
+<h1>상담</h1>
+<section class="card">
+    <h2>상담 챗봇</h2>
+    <p>자주 묻는 질문을 선택하거나 메시지를 입력하세요. 전체 주소나 연락처는 입력하지 마세요.</p>
+    <div class="customer-actions">${Object.keys(answers).map(topic => `<button onclick="chatSend(this.textContent)">${topic}</button>`).join('')}</div>
+    <div id="chat-log" role="log" aria-label="상담 메시지"></div>
+    <form onsubmit="event.preventDefault();chatSend(val('message'))">
+        <label for="message">문의 내용</label><input id="message" maxlength="500" required autocomplete="off">
+        <div class="customer-actions"><button type="button" onclick="go('예약 목록')">예약 목록</button><button class="primary">전송</button></div>
+    </form>
+</section>
+<section class="card" id="direct-support">
+    <h2>상담원 연결</h2><p>상담 채널과 운영 시간은 확정 후 안내합니다.</p><button disabled>상담원 연결</button>
+</section>

@@ -1,0 +1,82 @@
+.top .brand {margin-right:auto; background:transparent; font-size:18px; font-weight:800}
+.brand small {color:#bdd4ed; margin-left:5px; font-size:10px}
+.customer-main {max-width:1080px; min-height:70vh}
+.customer-nav {justify-content:center}
+.customer-nav button {white-space:nowrap}
+.customer-hero {background:linear-gradient(118deg,#10243e,#164e68); color:white; padding:52px}
+.customer-hero p {max-width:45ch; color:#deedf5}
+.customer-main h1 {margin-bottom:20px}
+.customer-main h2 {font-size:21px}
+.customer-actions {display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:14px}
+.customer-steps {display:flex; gap:32px; flex-wrap:wrap; padding-left:22px; margin-bottom:0}
+.service-link {text-align:left; color:inherit; background:white}
+.service-link strong,.service-link span {display:block}
+.service-link strong {font-size:17px; margin-bottom:7px}
+.service-jump {margin-bottom:18px}
+.service-jump a {padding:8px 12px; border-radius:8px; background:#eaf0f8; color:#263c57}
+.service-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+.service-detail {scroll-margin-top:130px}
+.customer-details {display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 16px; margin:0 0 16px}
+.customer-details dt {font-weight:650}
+.customer-details dd {margin:0; white-space:pre-wrap; overflow-wrap:anywhere}
+.customer-details ul {padding-left:18px; margin:0}
+.booking-form {max-width:760px}
+.customer-main fieldset {min-width:0; border:0; padding:0; margin:0 0 20px}
+.customer-main legend {font-size:18px; font-weight:700; margin-bottom:8px}
+.customer-main .booking-item {border:1px solid #e0e7ef; border-radius:10px; padding:0 14px 12px; margin-bottom:16px}
+.customer-main .booking-item legend {font-size:16px; padding:0 5px}
+.target-price {margin:10px 0}
+.target-summary li + li {margin-top:8px}
+.customer-main .model-finder {margin-top:14px; padding:12px; border-radius:8px; background:#f4f7fb}
+.customer-main summary {cursor:pointer}
+.photo-preview {display:block; max-width:100%; max-height:180px; margin-top:10px; border-radius:10px}
+.form-error {color:#9b241d}
+.customer-main p:empty {margin:0}
+.customer-main button:disabled {opacity:.55; cursor:default}
+.booking-lookup-actions {display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px}
+.booking-lookup-actions p {margin:0}
+.booking-board {margin-bottom:16px}
+.booking-board caption {text-align:left; padding:0 0 8px; color:#52647a; font-size:14px; font-weight:700}
+.booking-board table {table-layout:fixed; white-space:normal; background:white; border-bottom:2px solid #a8b8ca}
+.booking-board thead {background:#243b55}
+.booking-board th {font-size:13px; font-weight:650; color:white}
+.booking-board th:nth-child(1) {width:19%}
+.booking-board th:nth-child(2) {width:12%}
+.booking-board th:nth-child(4) {width:24%}
+.booking-board th:nth-child(5) {width:17%}
+.booking-board th,.booking-board td {padding:9px 12px; text-align:center; overflow-wrap:anywhere; border-bottom:1px solid #d8e2ec}
+.booking-board td:nth-child(3) {text-align:left}
+.booking-board tbody tr:nth-child(even) {background:#f6f9fc}
+.booking-board tbody tr:has(button) {cursor:pointer}
+.booking-board tbody tr:has(button):hover,.booking-board tbody tr:focus-within {background:#eaf3ff}
+.booking-board .booking-link {padding:2px 0; background:transparent; color:#194db4; font-weight:700; text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere}
+.booking-board .booking-meta {display:block; color:#52647a; font-size:12px}
+.board-status {display:inline-block; padding:2px 7px; border-radius:4px; background:#eaf0f7; color:#344c68; font-weight:650; font-size:12px}
+.board-status-confirmed {background:#17608d; color:white}
+#lookup-status,#case-empty,#chat-log {margin-top:14px}
+#chat-log {overflow-wrap:anywhere}
+.booking-dialog {width:min(620px,calc(100% - 28px)); max-height:90dvh; padding:0; border:1px solid #ccd8e6; border-radius:16px; color:inherit; overflow:hidden}
+.booking-dialog[open] {display:flex; flex-direction:column}
+.booking-dialog::backdrop {background:#10243e99}
+.dialog-header,.dialog-actions {display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 20px; background:white}
+.dialog-header {border-bottom:1px solid #e0e7ef}
+.dialog-header h2 {margin-bottom:4px}
+.dialog-content {display:flex; flex-direction:column; min-height:0}
+.dialog-body {overflow:auto; overscroll-behavior:contain; padding:18px 20px}
+.dialog-actions {justify-content:flex-end; border-top:1px solid #e0e7ef; margin-top:0}
+.gallery-pair {margin:12px 0}
+.gallery-pair figure {margin:0}
+.gallery-pair figure div {min-height:130px; display:grid; place-items:center; border-radius:9px; background:#edf3f8}
+.gallery-pair figcaption {font-weight:650; margin-top:6px}
+@media(max-width:760px) {
+    .customer-main .grid {grid-template-columns:minmax(0,1fr)}
+    .customer-nav {justify-content:flex-start; flex-wrap:nowrap; overflow:auto}
+    .customer-hero {padding:24px}
+    .customer-steps {display:block}
+    .customer-main .sticky-actions {position:sticky; bottom:0; background:white; border-top:1px solid #e0e7ef; padding:10px 0 max(10px,env(safe-area-inset-bottom))}
+    .sticky-actions button {margin-left:auto}
+    .booking-board th,.booking-board td {padding:8px 4px; font-size:12px}
+    .board-status {padding:2px 4px; font-size:11px}
+    .booking-dialog {width:100%; max-width:none; max-height:92dvh; margin:auto 0 0; border-radius:16px 16px 0 0}
+    .dialog-actions {padding-bottom:max(14px,env(safe-area-inset-bottom))}
+}

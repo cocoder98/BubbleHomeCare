@@ -1,4 +1,23 @@
-<form onsubmit="submitLookup(event)">
-    <label for="lookup">접수번호</label><input id="lookup" value="${esc(receipt?.receiptNo)}" required>
-    <label for="lookupPhone">휴대폰 번호</label><input id="lookupPhone" type="tel" required>
-    <button class="primary">조회하기</button><div id="result" aria-live="polite"></div></form>
+<h1>예약 현황</h1>
+<div class="booking-lookup-actions">
+    <button id="find-my-bookings" type="button" class="primary" onclick="openBookingIdentity()">내 예약 찾기</button>
+    <p id="booking-results-status" role="status" tabindex="-1"></p>
+</div>
+<div id="lookup-results">${previewBookingBoard()}</div>
+<dialog id="booking-identity" class="booking-dialog" aria-labelledby="booking-identity-title" onclose="handleBookingIdentityClose(this)">
+    <div class="dialog-header">
+        <h2 id="booking-identity-title">본인 확인</h2>
+        <button type="button" onclick="this.closest('dialog').close()">닫기</button>
+    </div>
+    <div class="dialog-body">
+        <p id="lookup-selection"></p>
+        <p>조회 시연은 이름 <strong>예시고객</strong>, 휴대폰 번호 <strong>010-0000-0000</strong>으로 확인할 수 있습니다.</p>
+        <form id="lookup-form" onsubmit="lookupDemoBookings(event)">
+            <label for="lookup-name">예약 당시 이름</label><input id="lookup-name" name="name" maxlength="100" autocomplete="name" required autofocus>
+            <label for="lookup-phone">휴대폰 번호</label><input id="lookup-phone" name="phone" type="tel" autocomplete="tel" required>
+            <div class="customer-actions"><button class="primary">조회하기</button></div>
+        </form>
+        <p id="lookup-status" role="status"></p>
+    </div>
+</dialog>
+<dialog id="booking-detail" class="booking-dialog" aria-labelledby="booking-detail-title" onclose="restoreBookingFocus()"></dialog>

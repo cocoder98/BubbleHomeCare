@@ -1,48 +1,42 @@
-let serviceOptions = [];
-let servicesError = '';
-const localBookingUrl = 'http://127.0.0.1:8000/';
-
-const servicePrice = service => service?.basePrice == null ? '가격 미확정' : money(service.basePrice);
+let serviceOptions = [
+    {code: 'AC_WALL', name: '벽걸이 에어컨', scope: '필터, 커버, 열교환기 세척', prep: '실내기 아래 가구와 물건을 옮겨 주세요.', check: '실내기가 높거나 접근 공간이 좁으면 알려 주세요.'},
+    {code: 'AC_STAND', name: '스탠드 에어컨', scope: '필터, 커버, 송풍부 세척', prep: '제품 주변에 작업 공간을 확보해 주세요.', check: '빌트인 제품이나 이동이 어려운 가구가 있으면 알려 주세요.'},
+    {code: 'AC_SYSTEM', name: '시스템 에어컨', scope: '필터, 패널, 열교환기 세척', prep: '실내기 아래 공간을 비워 주세요.', check: '천장 높이와 실내기 대수를 알려 주세요.'},
+    {code: 'WASHING_MACHINE', name: '세탁기', scope: '세탁조와 분리 가능한 부품 세척', prep: '세탁물을 비우고 급수·배수 주변을 정리해 주세요.', check: '건조기가 위에 설치되어 있거나 빌트인 구조라면 알려 주세요.'}
+];
 
 async function loadServices() {
-    if (location.protocol === 'file:') return;
     try {
         const response = await fetch('/api/services');
-        if (!response.ok) throw new Error();
-        serviceOptions = await response.json();
-        servicesError = '';
-        draft.type ||= serviceOptions[0]?.code ?? '';
+        if (!response.ok) return;
+        const catalog = await response.json();
+        serviceOptions = serviceOptions.map(service => ({
+            ...service, basePrice: catalog.find(option => option.code === service.code)?.basePrice
+        }));
+        if (role === 'customer' && page === '서비스 설명') {
+            document.querySelectorAll('[data-service-price]').forEach(price => {
+                price.textContent = servicePrice(serviceOptions.find(service => service.code === price.dataset.servicePrice));
+            });
+        }
     } catch {
-        servicesError = '예약 서버에서 서비스 목록을 불러오지 못했습니다. 서버 주소와 실행 상태를 확인해 주세요.';
+        // The preview can display the catalog while prices are unavailable.
     }
-    if (role === 'customer' && ['홈', '서비스 안내', '가격 안내', '견적 신청', '예약 신청'].includes(page)) render();
 }
 
-function unavailableServices() {
-    if (location.protocol === 'file:') {
-        return `<p>예약 서비스는 서버에서 불러옵니다. <a href="${localBookingUrl}">예약 서버에서 화면 열기</a></p>`;
-    }
-    return servicesError
-        ? `<p role="alert">${servicesError}</p>${btn('다시 불러오기', 'loadServices()')}`
-        : '<p>신청 가능한 서비스 목록을 확인 중이거나 현재 신청 가능한 서비스가 없습니다.</p>';
+function servicePrice(service) {
+    return service?.basePrice == null ? '상담 후 안내' : money(service.basePrice);
 }
 
-function serviceCards() {
-    if (!serviceOptions.length) return unavailableServices();
-    return `{% include "customer/catalog/services.html" %}`;
+function showService(code) {
+    go('서비스 설명');
+    const section = document.getElementById(code);
+    section?.focus({preventScroll: true});
+    section?.scrollIntoView({block: 'start'});
 }
 
-function estimateForm() {
-    if (!serviceOptions.length) return unavailableServices();
-    const service = serviceOptions.find(option => option.code === draft.type);
-    return `{% include "customer/catalog/estimate.html" %}`;
-}
-
-function calculate() {
-    draft.type = val('type');
-    draft.qty = Number(val('qty'));
-    candidate = val('model');
-    const service = serviceOptions.find(option => option.code === draft.type);
-    document.getElementById('estimate').textContent = service?.basePrice == null
-        ? '가격 미확정' : money(service.basePrice * draft.qty);
+function startBooking(code) {
+    if (bookingBusy) return;
+    selectedService = code;
+    receipt = null;
+    go('예약');
 }

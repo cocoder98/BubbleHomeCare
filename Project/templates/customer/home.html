@@ -1,1 +1,18 @@
-<div class="hero"><div><span class="tag">에어컨 전문 홈케어</span><h1>깨끗한 바람,<br>쾌적한 일상.</h1><p>사진으로 제품을 찾고 간편하게 청소를 예약하세요.</p>${btn('간편 예약하기',"go('예약 신청')",true)} ${btn('AI 모델 찾기',"go('AI 모델 찾기')")}</div><svg viewBox="0 0 300 200"><rect x="15" y="25" width="270" height="85" rx="16" fill="white" stroke="#b9d4ec"/><path d="M35 82H265M45 94H255" stroke="#9dbbd4" stroke-width="5" stroke-linecap="round"/><circle cx="250" cy="45" r="4" fill="#14b8a6"/><path d="M70 125Q50 155 80 180M150 125Q130 155 160 180M230 125Q210 155 240 180" fill="none" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/></svg></div><h2>우리 집에 맞는 청소 서비스</h2>${serviceCards()}${card('이용 방법','제품 확인 → 견적 신청 → 관리자 확정 → 방문 청소 → 결제')}
+<section class="hero customer-hero">
+    <div>
+        <h1>우리 집 가전, 방문 청소</h1>
+        <p>에어컨과 세탁기를 선택하고 방문을 신청하세요. 접수한 예약은 예약 목록에서 확인할 수 있습니다.</p>
+        <div class="customer-actions">${btn('예약하기', "startBooking('')", true)} ${btn('내 예약 찾기', "go('예약 목록')")}</div>
+    </div>
+</section>
+<h2>청소 서비스</h2>
+<div class="grid customer-grid">
+    ${serviceOptions.map(service => `<button class="card service-link" data-code="${esc(service.code)}" onclick="showService(this.dataset.code)">
+        <strong>${esc(service.name)}</strong><span>${esc(service.scope)} →</span>
+    </button>`).join('')}
+</div>
+<section class="card"><h2>이용 과정</h2>
+    <ol class="customer-steps"><li>서비스 선택</li><li>예약 접수</li><li>방문 일정 확정</li><li>청소</li></ol>
+</section>
+<section class="card"><h2>작업 사례</h2><p>등록된 공개 작업 사진이 없습니다.</p>${btn('작업 전후 보기', "go('작업 전후')")}</section>
+<section class="card"><h2>상담</h2><p>청소 범위, 방문 준비, 예약 변경을 문의할 수 있습니다.</p>${btn('상담하기', "go('상담')")}</section>

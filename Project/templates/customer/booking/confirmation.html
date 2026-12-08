@@ -1,3 +1,9 @@
-${bookingSummary(receipt)}
-    <p>관리자 확인 후 예약이 확정됩니다.</p>${btn('접수번호 복사','copyReceipt()')}
-    ${btn('예약 조회',"go('예약 조회')",true)}
+<section class="card">
+<h1 tabindex="-1">예약 접수 완료</h1>
+<p class="notice">시연용 접수가 완료되었습니다.</p>
+<p>접수번호 <strong>${esc(receipt.receiptNo)}</strong></p>
+<ul class="target-summary">${targetDetails(receipt.items)}</ul>
+<p>희망 일정 ${dateLabel(receipt.preferredVisitAt)}</p>
+<p>관리자 확인 후 일정 확정</p>
+<div class="customer-actions">${btn('예약 목록으로', "go('예약 목록')", true)} ${btn('새 예약', "startBooking('')")}</div>
+</section>

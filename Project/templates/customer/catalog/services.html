@@ -1,3 +1,15 @@
-<div class="grid">${serviceOptions.map(service => card(esc(service.name),
-        `<p class="metric">${servicePrice(service)}</p><button class="primary" data-code="${esc(service.code)}"
-        onclick="draft.type=this.dataset.code;go('견적 신청')">선택하기</button>`)).join('')}</div>
+<h1>서비스 설명</h1>
+<div class="customer-actions service-jump">
+    ${serviceOptions.map(service => `<a href="#${esc(service.code)}">${esc(service.name)}</a>`).join('')}
+</div>
+<div class="grid customer-grid service-grid">
+    ${serviceOptions.map(service => card(esc(service.name), `
+        <div id="${esc(service.code)}" class="service-detail" tabindex="-1" aria-label="${esc(service.name)}">
+            <dl class="customer-details"><dt>대상 제품</dt><dd>${esc(service.name)}</dd>
+            <dt>청소 범위</dt><dd>${esc(service.scope)}</dd>
+            <dt>준비 사항</dt><dd>${esc(service.prep)}</dd>
+            <dt>추가 확인</dt><dd>${esc(service.check)}</dd>
+            <dt>가격</dt><dd data-service-price="${esc(service.code)}">${servicePrice(service)}</dd></dl>
+            <button class="primary" data-code="${esc(service.code)}" onclick="startBooking(this.dataset.code)">이 서비스 예약하기</button>
+        </div>`)).join('')}
+</div>

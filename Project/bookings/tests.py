@@ -52,7 +52,9 @@ class BookingTests(TestCase):
 
     def test_page_and_catalog(self):
         page = self.client.get("/")
-        self.assertContains(page, "/api/bookings")
+        self.assertContains(page, "예약 접수 완료")
+        self.assertContains(page, 'id="booking-identity"')
+        self.assertNotContains(page, "인증 코드 받기")
         self.assertEqual(page.content, self.client.get("/BubbleHomeCare.html").content)
         catalog = self.client.get("/api/services").json()
         self.assertEqual(len(catalog), 4)

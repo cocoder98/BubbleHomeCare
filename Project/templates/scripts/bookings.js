@@ -1,104 +1,365 @@
 let receipt = null;
-let bookingKey = null;
 let bookingBusy = false;
+let lookupIdentity = null;
+let lookupTimer;
+let detailTrigger;
+let requestedReceipt = null;
+const demoBookings = [];
+const normalizePhone = phone => phone.replace(/\D/g, '');
+const validPhone = phone => /^01[016789]\d{7,8}$/.test(normalizePhone(phone));
+const demoDelay = () => new Promise(resolve => setTimeout(resolve, 350));
 const dateLabel = value => value ? esc(value.replace('T', ' ')) : '미확정';
-const statusLabel = status => esc(status === 'RECEIVED' ? '접수' : status);
 
-function bookingForm() {
-    if (!serviceOptions.length) return unavailableServices();
-    bookingKey = null;
-    return `{% include "customer/booking/request.html" %}`;
+let nextBookingTargetId = 0;
+
+function targetPrice(item) {
+    return item.quotedPrice == null ? '상담 후 안내' : money(item.quotedPrice);
 }
 
-function toggleBookingItem(choice) {
-    const details = choice.closest('[data-item]').querySelector('.item-details');
-    details.hidden = !choice.checked;
-    const quantity = details.querySelector('.item-quantity');
-    quantity.disabled = !choice.checked;
-    quantity.required = choice.checked;
-    const photos = details.querySelector('.item-photos');
-    photos.disabled = !choice.checked;
-    if (!choice.checked) photos.value = '';
+function targetServiceName(serviceCode) {
+    return serviceOptions.find(option => option.code === serviceCode)?.name;
 }
 
-async function book(event) {
+function targetDetails(items) {
+    return items.map((item, index) => {
+        const title = [targetServiceName(item.serviceCode), item.label, item.model].filter(Boolean).map(esc).join(' · ');
+        const photos = item.photos.map(photo => esc(photo.name)).join(', ');
+        return `<li><strong>대상 ${index + 1}${title ? ' · ' + title : ''}</strong>
+            <div>대상별 가격 ${targetPrice(item)}</div>
+            ${photos ? `<div>첨부 사진 ${photos}</div>` : ''}</li>`;
+    }).join('');
+}
+
+function bookingTargets(items) {
+    return `<div class="booking-targets">${items.map((item, index) => bookingTarget(item, index + 1)).join('')}</div>
+        <div class="customer-actions"><button type="button" class="add-target" onclick="addBookingTarget(this)">대상 추가</button></div>
+        <p class="form-error" role="alert"></p>`;
+}
+
+function bookingTarget(item, number) {
+    const service = targetServiceName(item.serviceCode);
+    const id = 'target-' + item.id;
+    const photos = item.photos.map(photo => esc(photo.name)).join(', ');
+    return `<fieldset class="booking-item" data-target-id="${item.id}" data-service-code="${esc(item.serviceCode)}">
+        <legend><span class="target-number">대상 ${number}</span>${service ? ' · ' + esc(service) : ''}</legend>
+        <label for="${id}-label">대상을 구분할 이름 (선택)</label>
+        <input id="${id}-label" class="target-label" maxlength="100" placeholder="예: 거실 에어컨, 세탁실 세탁기" value="${esc(item.label)}">
+        <label for="${id}-model">모델명 (선택)</label>
+        <input id="${id}-model" class="item-model" maxlength="100" value="${esc(item.model)}">
+        <p class="target-price">대상별 가격 ${targetPrice(item)}</p>
+        ${photos ? `<p>기존 첨부 사진 ${photos}</p>
+            <label class="check"><input class="remove-photos" type="checkbox">기존 사진 제외</label>` : ''}
+        <label for="${id}-photos">제품 사진 ${photos ? '추가 ' : ''}(선택)</label>
+        <input id="${id}-photos" class="target-photos" type="file" multiple accept="image/*">
+        {% include "customer/catalog/model-finder.html" %}
+        <div class="customer-actions"><button type="button" onclick="removeBookingTarget(this)">대상 삭제</button></div>
+    </fieldset>`;
+}
+
+function newBookingTarget(serviceCode = '', values = {}) {
+    return {id: ++nextBookingTargetId, serviceCode, label: '', model: '', quotedPrice: null, photos: [], ...values};
+}
+
+function numberBookingTargets(form) {
+    form.querySelectorAll('.target-number').forEach((label, index) => {
+        label.textContent = `대상 ${index + 1}`;
+    });
+}
+
+function addBookingTarget(button) {
+    const form = button.form;
+    const targets = form.querySelector('.booking-targets');
+    targets.insertAdjacentHTML('beforeend', bookingTarget(newBookingTarget(), targets.children.length + 1));
+    form.querySelector('.form-error').textContent = '';
+    targets.lastElementChild.querySelector('.target-label').focus();
+}
+
+function removeBookingTarget(button) {
+    const form = button.form;
+    const row = button.closest('[data-target-id]');
+    const next = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    numberBookingTargets(form);
+    (next?.querySelector('.target-label') || form.querySelector('.add-target')).focus();
+}
+
+function visitFields(booking, requesting) {
+    const [date, time] = (booking?.preferredVisitAt || '').split('T');
+    return `<fieldset><legend>방문 정보</legend>
+        <p>희망 일정은 방문 요청 시간입니다. 관리자가 확인한 뒤 일정이 확정됩니다.</p>
+        ${requesting ? `<label for="customer-name">고객명</label>
+            <input id="customer-name" name="customerName" maxlength="100" autocomplete="name" required>
+            <label for="customer-phone">휴대폰 번호</label>
+            <input id="customer-phone" name="customerPhone" type="tel" autocomplete="tel" required>` : ''}
+        <label for="visit-address">방문 주소</label>
+        <input id="visit-address" name="visitAddress" maxlength="300" value="${esc(booking?.visitAddress)}" autocomplete="street-address" required>
+        <div class="grid visit-time">
+            <div><label for="visit-date">희망 날짜</label><input id="visit-date" name="date" type="date" required value="${esc(date)}"></div>
+            <div><label for="visit-time">희망 시간 (한국 시간)</label><input id="visit-time" name="time" type="time" required value="${esc(time)}"></div>
+        </div>
+        <label for="customer-note">요청사항 (선택)</label>
+        <textarea id="customer-note" name="customerNote" maxlength="4000">${esc(booking?.customerNote)}</textarea>
+    </fieldset>`;
+}
+
+function readBooking(form, originalItems = []) {
+    const targets = [...form.querySelectorAll('[data-target-id]')];
+    const error = form.querySelector('.form-error');
+    if (!targets.length) {
+        error.textContent = '작업 대상을 한 대 이상 추가해 주세요.';
+        form.querySelector('.add-target').focus();
+        return null;
+    }
+    for (const field of form.querySelectorAll('input[required][type="text"], input[required]:not([type])')) {
+        if (field.value.trim()) continue;
+        error.textContent = field.labels[0].textContent + '을 입력해 주세요.';
+        field.focus();
+        return null;
+    }
+    error.textContent = '';
+    const fields = new FormData(form);
+    return {
+        items: targets.map(row => {
+            const id = Number(row.dataset.targetId);
+            const original = originalItems.find(item => item.id === id);
+            const photos = row.querySelector('.remove-photos')?.checked ? [] : original?.photos || [];
+            const model = row.querySelector('.item-model').value.trim();
+            return {
+                id, serviceCode: row.dataset.serviceCode,
+                label: row.querySelector('.target-label').value.trim(),
+                model,
+                quotedPrice: model === original?.model ? original.quotedPrice : null,
+                photos: [...photos, ...row.querySelector('.target-photos').files]
+            };
+        }),
+        visitAddress: fields.get('visitAddress').trim(),
+        preferredVisitAt: fields.get('date') + 'T' + fields.get('time'),
+        customerNote: fields.get('customerNote').trim()
+    };
+}
+
+async function submitDemoBooking(event) {
     event.preventDefault();
     if (bookingBusy) return;
     const form = event.currentTarget;
-    const message = form.querySelector('#booking-message');
-    const selectedItems = [...form.querySelectorAll('[data-item]')].filter(row => row.querySelector('.item-choice').checked);
-    if (!selectedItems.length) {
-        message.textContent = '서비스를 하나 이상 선택해 주세요.';
+    const booking = readBooking(form);
+    if (!booking) return;
+    if (!validPhone(form.elements.customerPhone.value)) {
+        form.querySelector('.form-error').textContent = '휴대폰 번호를 확인해 주세요.';
+        form.elements.customerPhone.focus();
         return;
     }
-    const items = selectedItems.map(row => ({
-        serviceCode: row.dataset.item, quantity: Number(row.querySelector('.item-quantity').value)
-    }));
-    const body = new FormData();
-    body.append('booking', new Blob([JSON.stringify({
-        customerName: val('name'), customerPhone: val('phone'), visitAddress: val('address'),
-        preferredVisitAt: val('date') + 'T' + val('time') + ':00', customerNote: val('note'), items
-    })], {type: 'application/json'}));
-    for (const row of selectedItems) {
-        for (const photo of row.querySelector('.item-photos').files) body.append('photos.' + row.dataset.item, photo);
+    const fields = new FormData(form);
+    const pendingFields = form.querySelectorAll('fieldset, button[type="submit"], .sticky-actions button');
+    bookingBusy = true;
+    pendingFields.forEach(field => field.disabled = true);
+    form.querySelector('#booking-progress').textContent = '예약을 접수하고 있습니다.';
+    await demoDelay();
+    receipt = {
+        ...booking, receiptNo: 'DEMO-' + String(demoBookings.length + 1).padStart(4, '0'),
+        customerName: fields.get('customerName').trim(),
+        phone: normalizePhone(fields.get('customerPhone')),
+        status: '접수', version: 1
+    };
+    demoBookings.unshift(receipt);
+    bookingBusy = false;
+    go('예약');
+    document.querySelector('.customer-main h1').focus();
+}
+
+function sampleBookings() {
+    const sample = {
+        customerName: '예시고객', phone: '01000000000', visitAddress: '서울시 예시로 10',
+        customerNote: '방문 전 연락 부탁드립니다.', version: 1
+    };
+    return [
+        {...sample, receiptNo: '108', status: '접수', preferredVisitAt: '2026-12-12T15:00',
+            items: [
+                newBookingTarget('AC_WALL', {label: '거실', model: '시연 모델 A', quotedPrice: 70000}),
+                newBookingTarget('AC_WALL', {label: '안방', model: '시연 모델 B', quotedPrice: 90000}),
+                newBookingTarget('WASHING_MACHINE')
+            ]},
+        {...sample, receiptNo: '107', status: '일정 확정', preferredVisitAt: '2026-12-11T10:00',
+            confirmedVisitAt: '2026-12-11T14:00', items: [newBookingTarget('AC_WALL', {model: '시연 모델 A', quotedPrice: 70000})]},
+        ...[
+            ['106', 'WASHING_MACHINE', '2026-12-10', '접수'],
+            ['105', 'AC_STAND', '2026-12-09', '일정 확정'],
+            ['104', 'AC_WALL', '2026-12-16', '일정 확정'],
+            ['103', 'WASHING_MACHINE', '2026-12-17', '접수'],
+            ['102', 'AC_SYSTEM', '2026-12-18', '일정 확정'],
+            ['101', 'AC_STAND', '2026-12-19', '일정 확정']
+        ].map(([receiptNo, serviceCode, preferredVisitAt, status]) => ({
+            ...sample, receiptNo, preferredVisitAt, status,
+            confirmedVisitAt: status === '일정 확정' ? preferredVisitAt : '',
+            items: [newBookingTarget(serviceCode)]
+        }))
+    ];
+}
+
+let examples = sampleBookings();
+
+function previewBookingBoard() {
+    return bookingBoard(examples, false);
+}
+
+function resetCustomerDemo() {
+    receipt = null;
+    demoBookings.length = 0;
+    examples = sampleBookings();
+}
+
+function leaveCustomerPage() {
+    if (page === '예약 목록') {
+        clearTimeout(lookupTimer);
+        lookupIdentity = null;
+        detailTrigger = null;
+        requestedReceipt = null;
     }
-    const fields = form.querySelector('#booking-fields');
-    bookingBusy = fields.disabled = true;
-    message.textContent = '예약을 접수하고 있습니다.';
-    try {
-        bookingKey ||= Array.from(crypto.getRandomValues(new Uint8Array(16)),
-            byte => byte.toString(16).padStart(2, '0')).join('');
-        const response = await fetch('/api/bookings', {method:'POST', headers:{'Idempotency-Key':bookingKey}, body});
-        if (!response.ok) throw new Error(await apiMessage(response));
-        receipt = await response.json();
-        bookingBusy = false;
-        go('신청 완료');
-    } catch (error) {
-        message.textContent = error.message || '예약 접수에 실패했습니다. 다시 시도해 주세요.';
-    } finally {
-        bookingBusy = fields.disabled = false;
-    }
 }
 
-async function apiMessage(response) {
-    const fallback = {400:'입력값과 사진을 확인해 주세요.', 404:'일치하는 예약이 없습니다.',
-        409:'같은 요청 키로 다른 내용이 접수되었습니다. 내용을 수정한 뒤 다시 시도해 주세요.',
-        413:'첨부 용량을 줄여 주세요.', 429:'조회 횟수를 초과했습니다. 잠시 뒤 다시 시도해 주세요.'};
-    const error = await response.json().catch(() => ({}));
-    return error.message || fallback[response.status] || '서버 요청에 실패했습니다. 다시 시도해 주세요.';
-}
-
-function bookingSummary(result) {
-    return `<p><span class="tag">${statusLabel(result.status)}</span> <strong>${esc(result.receiptNo)}</strong></p>
-        <ul>${result.items.map(item => `<li>${esc(item.name)} ${esc(item.quantity)}대</li>`).join('')}</ul>`;
-}
-
-async function copyReceipt() {
-    try {
-        await navigator.clipboard.writeText(receipt.receiptNo);
-        toast('접수번호를 복사했습니다.');
-    } catch {
-        toast('접수번호를 선택해 직접 복사해 주세요.');
-    }
-}
-
-async function submitLookup(event) {
+function lookupDemoBookings(event) {
     event.preventDefault();
     const form = event.currentTarget;
-    const result = form.querySelector('#result');
-    const button = form.querySelector('button');
-    button.disabled = true;
-    result.textContent = '예약을 조회하고 있습니다.';
-    try {
-        const response = await fetch('/api/bookings/lookup', {method:'POST', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({receiptNo:val('lookup'), customerPhone:val('lookupPhone')})});
-        if (!response.ok) throw new Error(await apiMessage(response));
-        const booking = await response.json();
-        result.innerHTML = `${bookingSummary(booking)}<p>희망 일정 ${dateLabel(booking.preferredVisitAt)}</p>
-            <p>확정 일정 ${dateLabel(booking.confirmedVisitAt)}</p>`;
-    } catch (error) {
-        result.textContent = error.message || '조회에 실패했습니다. 다시 시도해 주세요.';
-    } finally {
-        button.disabled = false;
+    const identity = {
+        name: form.elements.name.value.trim(),
+        phone: normalizePhone(form.elements.phone.value)
+    };
+    const status = document.getElementById('lookup-status');
+    if (!identity.name || !validPhone(identity.phone)) {
+        status.textContent = '예약 당시 이름과 휴대폰 번호를 확인해 주세요.';
+        return;
     }
+    const selected = requestedReceipt;
+    const bookings = matchingBookings(identity);
+    if (!bookings.length || (selected && !bookings.some(booking => booking.receiptNo === selected))) {
+        status.textContent = '예약을 표시할 수 없습니다. 예약 당시 입력 정보를 확인해 주세요.';
+        return;
+    }
+    lookupIdentity = identity;
+    requestedReceipt = null;
+    clearTimeout(lookupTimer);
+    lookupTimer = setTimeout(() => {
+        lookupIdentity = null;
+        detailTrigger = null;
+        document.getElementById('lookup-results').innerHTML = previewBookingBoard();
+        const dialog = document.getElementById('booking-detail');
+        if (dialog.open) dialog.close();
+        dialog.replaceChildren();
+        document.getElementById('booking-results-status').textContent = '조회 시간이 만료되었습니다. 다시 조회해 주세요.';
+        if (!document.getElementById('booking-identity').open) {
+            document.getElementById('find-my-bookings').focus();
+        }
+    }, 5 * 60 * 1000);
+    form.closest('dialog').close('verified');
+    renderBookingResults();
+    if (selected) openBookingDetail(selected);
+    else document.getElementById('booking-results-status').focus();
+}
+
+function matchingBookings(identity = lookupIdentity) {
+    if (!identity) return [];
+    return [...demoBookings, ...examples].filter(booking =>
+        booking.customerName === identity.name && booking.phone === identity.phone);
+}
+
+function bookingTargetSummary(items, showLabels) {
+    const first = items[0];
+    const title = targetServiceName(first?.serviceCode) || (showLabels ? first?.label : '') || '작업 대상';
+    return esc(title) + (items.length > 1 ? ` 외 ${items.length - 1}` : '');
+}
+
+function bookingBoard(bookings, verified) {
+    return `{% include "customer/booking/results.html" %}`;
+}
+
+function renderBookingResults() {
+    const bookings = matchingBookings();
+    document.getElementById('booking-results-status').textContent = bookings.length
+        ? `예약 ${bookings.length}건을 찾았습니다.` : '표시할 예약이 없습니다. 입력 정보를 확인해 주세요.';
+    document.getElementById('lookup-results').innerHTML = bookingBoard(bookings, true);
+}
+
+function selectBookingRow(trigger) {
+    const receiptNo = trigger.dataset.receipt;
+    if (lookupIdentity) {
+        openBookingDetail(receiptNo);
+        return;
+    }
+    openBookingIdentity(receiptNo);
+}
+
+function openBookingIdentity(receiptNo = null) {
+    const dialog = document.getElementById('booking-identity');
+    requestedReceipt = receiptNo;
+    dialog.returnValue = '';
+    dialog.querySelector('form').reset();
+    document.getElementById('lookup-status').textContent = '';
+    document.getElementById('lookup-selection').textContent = receiptNo ? `접수번호 ${receiptNo}` : '';
+    dialog.showModal();
+}
+
+function handleBookingIdentityClose(dialog) {
+    if (dialog.returnValue === 'verified') return;
+    const trigger = [...document.querySelectorAll('[data-receipt]')]
+        .find(button => button.dataset.receipt === requestedReceipt);
+    requestedReceipt = null;
+    (trigger || document.getElementById('find-my-bookings')).focus({preventScroll: true});
+}
+
+function openBookingDetail(receiptNo) {
+    const booking = matchingBookings().find(entry => entry.receiptNo === receiptNo);
+    if (!booking) return false;
+    detailTrigger = booking.receiptNo;
+    renderBookingDetail(booking);
+    document.getElementById('booking-detail').showModal();
+    return true;
+}
+
+function restoreBookingFocus() {
+    const trigger = [...document.querySelectorAll('[data-receipt]')].find(button => button.dataset.receipt === detailTrigger);
+    trigger?.focus({preventScroll: true});
+}
+
+function renderBookingDetail(booking, editing = false) {
+    const dialog = document.getElementById('booking-detail');
+    const canEdit = booking.status === '접수';
+    const detail = `<dl class="customer-details">
+        <dt>작업 대상</dt><dd><ul class="target-summary">${targetDetails(booking.items)}</ul></dd>
+        <dt>희망 일정</dt><dd>${dateLabel(booking.preferredVisitAt)}</dd>
+        <dt>확정 일정</dt><dd>${dateLabel(booking.confirmedVisitAt)}</dd>
+        <dt>방문 주소</dt><dd>${esc(booking.visitAddress)}</dd>
+        <dt>요청사항</dt><dd>${esc(booking.customerNote) || '없음'}</dd>
+    </dl>`;
+    dialog.innerHTML = `{% include "customer/booking/detail.html" %}`;
+    dialog.querySelector('[data-close]').onclick = () => dialog.close();
+    dialog.querySelector('[data-edit]')?.addEventListener('click', () => renderBookingDetail(booking, true));
+    dialog.querySelector('[data-cancel]')?.addEventListener('click', () => renderBookingDetail(booking));
+    dialog.querySelector('[data-support]')?.addEventListener('click', () => go('상담'));
+    const version = booking.version;
+    const form = dialog.querySelector('form');
+    if (form) {
+        form.addEventListener('submit', event => saveDemoBooking(event, booking.receiptNo, version));
+    }
+    if (dialog.open) dialog.querySelector(editing ? 'legend' : '#booking-detail-title').focus();
+}
+
+function saveDemoBooking(event, receiptNo, version) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const booking = matchingBookings().find(entry => entry.receiptNo === receiptNo);
+    const status = form.querySelector('.form-error');
+    if (!booking || booking.status !== '접수') {
+        status.textContent = '변경할 수 없습니다. 인증 상태와 예약 상태를 확인해 주세요.';
+        return;
+    }
+    if (booking.version !== version) {
+        status.textContent = '예약이 변경되었습니다. 수정 취소 후 최신 정보를 확인해 주세요.';
+        return;
+    }
+    const updated = readBooking(form, booking.items);
+    if (!updated) return;
+    Object.assign(booking, updated, {version: version + 1});
+    renderBookingResults();
+    renderBookingDetail(booking);
+    document.getElementById('detail-status').textContent = '변경 사항을 저장했습니다.';
 }

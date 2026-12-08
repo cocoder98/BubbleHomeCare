@@ -1,0 +1,25 @@
+<section class="booking-board">
+    <table>
+        <caption>${verified ? `내 예약 · ${bookings.length}건` : '예약 현황 · 시연 데이터'}</caption>
+        <thead><tr>
+            <th scope="col">접수번호</th>
+            <th scope="col">예약자</th>
+            <th scope="col">작업 대상</th>
+            <th scope="col">방문 일정</th>
+            <th scope="col">진행 상태</th>
+        </tr></thead>
+        <tbody>
+            ${bookings.map(booking => `<tr onclick="selectBookingRow(this.querySelector('button'))">
+                <td><button type="button" class="booking-link" data-receipt="${esc(booking.receiptNo)}"
+                        aria-label="${esc(booking.receiptNo)} ${verified ? '상세 보기' : '본인 확인'}">${esc(booking.receiptNo)}</button></td>
+                <td>${esc(booking.customerName.slice(0, 1))}*</td>
+                <td>${bookingTargetSummary(booking.items, verified)}</td>
+                <td>
+                    ${dateLabel(booking.confirmedVisitAt || booking.preferredVisitAt)}
+                    <span class="booking-meta">${booking.confirmedVisitAt ? '확정 일정' : '희망 일정'}</span>
+                </td>
+                <td><span class="board-status ${booking.confirmedVisitAt ? 'board-status-confirmed' : ''}">${esc(booking.status)}</span></td>
+            </tr>`).join('') || '<tr><td colspan="5">표시할 예약이 없습니다.</td></tr>'}
+        </tbody>
+    </table>
+</section>

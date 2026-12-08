@@ -1,1 +1,11 @@
-<div class="notice">실제 AI 추론이 아닌 후보 선택 흐름 시연입니다.</div><label>본체 또는 라벨 사진</label><input type="file" accept="image/*" onchange="preview(this,'preview')"><div id="preview"></div><p>${btn('외관 인식 시연',"showCandidates()",true)} ${btn('라벨 OCR 시연',"showCandidates()")}</p><div id="candidates"></div>${field('모델명 직접 입력','model',candidate)}${btn('모델 선택 후 견적 신청',"candidate=val('model');go('견적 신청')",true)}
+<details class="model-finder">
+    <summary>사진으로 모델 찾기</summary>
+    <p>사진 미리보기와 예시 후보 선택을 시연합니다.</p>
+    <label for="${id}-model-photo">본체 또는 라벨 사진</label>
+    <input id="${id}-model-photo" type="file" accept="image/*" onchange="preview(this, '${id}-preview')">
+    <div id="${id}-preview"></div>
+    <label for="${id}-model-mode">시연 결과</label>
+    <select id="${id}-model-mode"><option value="success">후보 표시</option><option value="empty">후보 없음</option><option value="error">사진 처리 실패</option></select>
+    <div class="customer-actions"><button type="button" onclick="findModel(this)">분석 시연</button></div>
+    <p role="status"></p><div class="customer-actions model-candidates"></div>
+</details>
