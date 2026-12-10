@@ -1,1 +1,1 @@
-${data.filter(x=>x.tech!=='미배정').map((x,i)=>`<p>${i+1}. ${esc(x.address)} · ${esc(x.time)}</p>`).join('')}${btn('추천 순서 확인',"toast('예시 방문 순서입니다. 실제 경로 계산은 하지 않습니다')",true)}
+${data.filter(x=>storedDispatchTeam(x)).map((x,i)=>`<p>${i+1}. ${esc(x.address)} · ${esc(x.time)}</p>`).join('')}${btn('추천 순서 확인',"toast('예시 방문 순서입니다. 실제 경로 계산은 하지 않습니다')",true)}

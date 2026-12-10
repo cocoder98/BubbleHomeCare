@@ -1,5 +1,5 @@
 
-const menus={customer:['홈','서비스 설명','예약','예약 목록','상담','작업 전후'],admin:['대시보드','주문 내역','예약 상세','상담 관리','녹음 파일 관리','AI 상담 분석','고객 관리','제품 관리','모델 매뉴얼','가격 정책','기사 관리','기사 일정','경로 관리','작업 관리','결제 관리','매출 분석','알림 및 설정'],worker:['로그인','오늘의 일정','작업 상세','길 안내','제품 매뉴얼','작업 체크리스트','작업 사진','작업 보고서','결제 확인','내 일정']};
+const menus={customer:['홈','서비스 설명','예약','예약 목록','상담','작업 전후'],admin:['대시보드','주문 내역','예약 상세','상담 관리','녹음 파일 관리','AI 상담 분석','고객 관리','제품 관리','모델 매뉴얼','가격 정책','기사 관리','팀 일정','경로 관리','작업 관리','결제 관리','매출 분석','알림 및 설정'],worker:['로그인','오늘의 일정','작업 상세','길 안내','제품 매뉴얼','작업 체크리스트','작업 사진','작업 보고서','결제 확인','내 일정']};
 const prices = {'벽걸이형': 70000, '스탠드형': 120000, '시스템형': 100000};
 const pajuDemoAreas = [
     {code: 'GC', name: '금촌', locations: [
@@ -22,12 +22,11 @@ const pajuDemoAppointments = [
     {date: '2026-12-10', time: '10:00', type: '벽걸이형', qty: 2, status: '접수', tech: '미배정'},
     {date: '2026-12-10', time: '15:00', type: '시스템형', qty: 1, status: '예약 확정', tech: '미배정'},
 ];
-const pajuDemoBookings = pajuDemoAreas.flatMap(area => area.locations.map((coordinates, index) => {
-    const number = index + 1;
-    const appointment = pajuDemoAppointments[index];
+function makePajuDemoBooking(area, number, appointment, coordinates, dateCode = '') {
+    const suffix = dateCode ? `${dateCode}-${number}` : `0${number}`;
     return {
         ...appointment,
-        id: `BHC-${area.code}-0${number}`,
+        id: `BHC-${area.code}-${suffix}`,
         name: `${area.name} 테스트 ${number}`,
         phone: '010-0000-0000',
         address: `파주시 ${area.name} 테스트 방문지 ${number}`,
@@ -39,7 +38,27 @@ const pajuDemoBookings = pajuDemoAreas.flatMap(area => area.locations.map((coord
         photos: 0,
         report: '',
     };
-}));
+}
+
+const additionalDemoDays = [
+    {date: '2026-12-05', times: ['09:00', '10:30', '12:00', '15:00', '16:30'], firstLocation: 0},
+    {date: '2026-12-09', times: ['12:30', '16:00'], firstLocation: 3},
+    {date: '2026-12-10', times: ['09:00', '10:30', '12:00', '13:30'], firstLocation: 0},
+];
+const pajuDemoBookings = pajuDemoAreas.flatMap((area, areaIndex) => [
+    ...area.locations.map((coordinates, index) =>
+        makePajuDemoBooking(area, index + 1, pajuDemoAppointments[index], coordinates)),
+    ...additionalDemoDays.flatMap(({date, times, firstLocation}) => {
+        // December 5 already has one confirmed visit outside these three areas.
+        const count = date === '2026-12-05' && areaIndex === 2 ? times.length - 1 : times.length;
+        return times.slice(0, count).map((time, index) => {
+            const type = pajuDemoAppointments[index].type;
+            const appointment = {date, time, type, qty: 1, status: '예약 확정', tech: '미배정'};
+            return makePajuDemoBooking(area, index + 6, appointment,
+                area.locations[firstLocation + index], date.slice(5).replace('-', ''));
+        });
+    }),
+]);
 const seed=[{id:'BHC-1001',name:'김고객',phone:'010-0000-0000',address:'파주시 예시로 10',type:'벽걸이형',qty:1,date:'2026-12-05',time:'10:00',price:70000,status:'접수',tech:'미배정',pay:'미결제',note:'',checks:[],photos:0,report:''},{id:'BHC-1002',name:'이고객',phone:'010-0000-0000',address:'고양시 예시로 20',type:'스탠드형',qty:1,date:'2026-12-05',time:'14:00',price:120000,status:'배정 완료',tech:'박기사',pay:'미결제',note:'',checks:[],photos:0,report:''}, ...pajuDemoBookings];
 let data;
 try {
@@ -54,7 +73,7 @@ try {
 } catch {
     data = structuredClone(seed);
 }
-let role='customer',page='홈',selected=data[0]?.id,selectedService='',records=[],settings={};const money=n=>Number(n||0).toLocaleString('ko-KR')+'원';const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const btn=(t,js,p=false)=>`<button class="${p?'primary':''}" onclick="${js}">${t}</button>`;const card=(t,b)=>`<section class="card"><h3>${t}</h3>${b}</section>`;const field=(l,id,v='',type='text')=>`<label for="${id}">${l}</label><input id="${id}" type="${type}" value="${esc(v)}">`;const select=(l,id,opts,v)=>`<label>${l}</label><select id="${id}">${opts.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;const val=id=>document.getElementById(id)?.value||'';const current=()=>data.find(x=>x.id===selected)||data[0];function save(){try{localStorage.setItem('bhc-demo',JSON.stringify(data))}catch{}}function toast(t){let e=document.createElement('div');e.className='toast';e.textContent=t;document.body.append(e);setTimeout(()=>e.remove(),2400)}function go(p){if(bookingBusy)return;if(role==='customer')leaveCustomerPage();page=p;render();window.scrollTo(0,0)}function switchRole(r){if(bookingBusy)return;if(role==='customer')leaveCustomerPage();role=r;page=r==='customer'?'홈':r==='admin'?'대시보드':'오늘의 일정';render()}function resetDemo(){if(bookingBusy)return;if(confirm('가상 예약 데이터를 초기화할까요?')){data=structuredClone(seed);selectedService='';selected=data[0].id;records=[];resetCustomerDemo();save();switchRole('customer')}}function openJob(id){selected=id;go(role==='worker'?'작업 상세':'예약 상세')}function update(k,v){let r=current();if(!r)return;r[k]=v;save();render();toast('데모 상태가 저장되었습니다')}function table(rows){return `<div class="scroll"><table><thead><tr><th>예약번호</th><th>고객</th><th>제품</th><th>일정</th><th>상태</th><th>담당</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.id)}</td><td>${esc(r.name)}</td><td>${esc(r.type)}</td><td>${esc(r.date)} ${esc(r.time)}</td><td><span class="tag">${esc(r.status)}</span></td><td>${esc(r.tech)}</td><td>${btn('상세',`openJob('${r.id}')`)}</td></tr>`).join('')}</tbody></table></div>`}function info(r){return r?`<p><span class="tag">${esc(r.status)}</span> ${esc(r.id)}</p><h2>${esc(r.name)} · ${esc(r.type)} ${r.qty}대</h2><p>${esc(r.address)} · ${esc(r.date)} ${esc(r.time)}</p><p>견적 ${money(r.price)} / ${esc(r.tech)} / ${esc(r.pay)}</p><p>${esc(r.note)}</p>`:'예약이 없습니다'}
+let role='customer',page='홈',selected=data[0]?.id,selectedService='',records=[],settings={};const money=n=>Number(n||0).toLocaleString('ko-KR')+'원';const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const btn=(t,js,p=false)=>`<button class="${p?'primary':''}" onclick="${js}">${t}</button>`;const card=(t,b)=>`<section class="card"><h3>${t}</h3>${b}</section>`;const field=(l,id,v='',type='text')=>`<label for="${id}">${l}</label><input id="${id}" type="${type}" value="${esc(v)}">`;const select=(l,id,opts,v)=>`<label>${l}</label><select id="${id}">${opts.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;const val=id=>document.getElementById(id)?.value||'';const current=()=>data.find(x=>x.id===selected)||data[0];function save(bookings = data){try{localStorage.setItem('bhc-demo',JSON.stringify(bookings));return true}catch{return false}}function toast(t){let e=document.createElement('div');e.className='toast';e.textContent=t;document.body.append(e);setTimeout(()=>e.remove(),2400)}function go(p){if(bookingBusy)return;if(role==='customer')leaveCustomerPage();page=p;render();window.scrollTo(0,0)}function switchRole(r){if(bookingBusy)return;if(role==='customer')leaveCustomerPage();role=r;page=r==='customer'?'홈':r==='admin'?'대시보드':'오늘의 일정';render()}function resetDemo(){if(bookingBusy)return;if(confirm('가상 예약 데이터를 초기화할까요?')){data=structuredClone(seed);selectedService='';selected=data[0].id;records=[];resetCustomerDemo();save();switchRole('customer')}}function openJob(id){selected=id;go(role==='worker'?'작업 상세':'예약 상세')}function update(k,v){let r=current();if(!r)return;r[k]=v;save();render();toast('데모 상태가 저장되었습니다')}function table(rows){return `<div class="scroll"><table><thead><tr><th>예약번호</th><th>고객</th><th>제품</th><th>일정</th><th>상태</th><th>담당</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.id)}</td><td>${esc(r.name)}</td><td>${esc(r.type)}</td><td>${esc(r.date)} ${esc(r.time)}</td><td><span class="tag">${esc(r.status)}</span></td><td>${esc(role === 'admin' ? storedDispatchTeam(r)?.name ?? '미배정' : r.tech)}</td><td>${btn('상세',`openJob('${r.id}')`)}</td></tr>`).join('')}</tbody></table></div>`}function info(r){return r?`<p><span class="tag">${esc(r.status)}</span> ${esc(r.id)}</p><h2>${esc(r.name)} · ${esc(r.type)} ${r.qty}대</h2><p>${esc(r.address)} · ${esc(r.date)} ${esc(r.time)}</p><p>견적 ${money(r.price)} / ${esc(role === 'admin' ? storedDispatchTeam(r)?.name ?? '미배정' : r.tech)} / ${esc(r.pay)}</p><p>${esc(r.note)}</p>`:'예약이 없습니다'}
 
 function manual(){return card('모델별 작업 매뉴얼',`{% include "shared/manual.html" %}`)}
 

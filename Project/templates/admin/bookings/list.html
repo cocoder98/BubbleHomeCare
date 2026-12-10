@@ -1,12 +1,9 @@
 <form class="dispatch-filters card" onchange="filterDispatch(this)" onsubmit="event.preventDefault(); filterDispatch(this)">
-    <label>담당 기사
-        <select name="technician">
-            ${['전체', '미배정', ...technicians.map(technician => technician.name)].map(name =>
-                `<option ${name === dispatchFilters.technician ? 'selected' : ''}>${esc(name)}</option>`).join('')}
-        </select>
+    <label>담당 팀
+        <select name="team">${dispatchTeamOptions(dispatchFilters.team, true)}</select>
     </label>
     <label>방문 날짜
-        <input type="date" name="date" value="${esc(dispatchFilters.date)}">
+        <input type="date" name="date" required value="${esc(dispatchFilters.date)}">
     </label>
     <button type="button" onclick="resetDispatchFilters(this.form)">초기화</button>
 </form>
@@ -14,7 +11,18 @@
     <section class="card">
         <h2>방문 지도</h2>
         <iframe id="dispatch-map" src="{% url 'dispatch_map' %}" title="예약 방문 위치 지도" onload="refreshDispatchMap()"></iframe>
+        <div id="dispatch-map-legend" aria-label="지도 팀 색상"></div>
         <p id="dispatch-map-message" class="muted" role="status">지도를 불러오는 중입니다.</p>
+        <div class="scroll">
+            <table class="dispatch-team-summary">
+                <caption>팀별 작업량 및 견적</caption>
+                <thead><tr>
+                    <th scope="col">팀</th><th scope="col">예약 건수</th>
+                    <th scope="col">작업 대상</th><th scope="col">견적 합계</th>
+                </tr></thead>
+                <tbody id="dispatch-team-totals"></tbody>
+            </table>
+        </div>
     </section>
     <section class="card">
         <div class="dispatch-heading">
@@ -23,30 +31,30 @@
         </div>
         <form class="dispatch-bulk" onsubmit="event.preventDefault(); saveBulkDispatch(this)">
             <span id="dispatch-selection-count" aria-live="polite">0건 선택</span>
-            <select name="technician" aria-label="일괄 담당 기사" required>
-                <option value="" disabled selected>담당 기사 선택</option>
-                ${assignmentTechnicians.map(name => `<option>${esc(name)}</option>`).join('')}
+            <select name="team" aria-label="일괄 담당 팀">
+                <option value="choose" disabled selected>담당 팀 선택</option>
+                ${dispatchTeamOptions('choose')}
             </select>
             <button id="dispatch-bulk-save" class="primary" type="submit" disabled>일괄 배정</button>
         </form>
         <form class="dispatch-bulk dispatch-route-form" onsubmit="event.preventDefault(); requestDispatchOptimization(this)">
-            <label>배정 인원 <input name="people" type="number" min="1" max="15" value="3" required></label>
-            <label>경로 기준
-                <select name="basis">
-                    <option value="distance">방문지 간 직선거리</option>
-                    <option value="tms">T map TMS</option>
-                </select>
-            </label>
+            <fieldset class="dispatch-team-options">
+                <legend>배정 팀</legend>
+                ${dispatchTeams.map(team => `<label>
+                    <input name="teams" type="checkbox" value="${esc(team.id)}" checked>
+                    <span class="dispatch-team-dot" style="background-color:${team.color}"></span> ${esc(team.name)}
+                </label>`).join('')}
+            </fieldset>
             <button id="dispatch-optimize" type="submit" disabled>최적 경로 계산</button>
         </form>
         <div id="dispatch-rows"></div>
         <p id="dispatch-feedback" role="status"></p>
         <dialog id="dispatch-plan" aria-labelledby="dispatch-plan-title">
-            <h2 id="dispatch-plan-title">인원별 방문 경로</h2>
+            <h2 id="dispatch-plan-title">팀별 방문 경로</h2>
             <div id="dispatch-plan-results"></div>
             <form method="dialog">
                 <button type="submit">닫기</button>
-                <button id="dispatch-plan-apply" class="primary" type="button" disabled>배정 적용</button>
+                <button id="dispatch-plan-apply" class="primary" type="button" disabled>최적 경로 적용</button>
             </form>
         </dialog>
     </section>

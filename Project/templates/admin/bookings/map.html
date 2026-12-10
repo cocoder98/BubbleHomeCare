@@ -34,23 +34,24 @@
         const defaultCenter = new Tmapv2.LatLng(37.71, 126.80);
         const map = new Tmapv2.Map('tmap', {center: defaultCenter, zoom: 11, width: '100%', height: '100%'});
         let markers = [];
-        let visitsByNumber = new Map();
+        let visitsById = new Map();
         document.getElementById('tmap').addEventListener('click', event => {
             const pin = event.target.closest('button[data-visit]');
-            if (pin) visitsByNumber.get(pin.dataset.visit)?.focusRow();
+            if (pin) visitsById.get(pin.dataset.visit)?.focusRow();
         }, true);
 
         window.showDispatchReservations = function(visits) {
             markers.forEach(marker => marker.setMap(null));
-            visitsByNumber = new Map(visits.map(visit => [String(visit.number), visit]));
+            visitsById = new Map(visits.map(visit => [visit.id, visit]));
             const bounds = new Tmapv2.LatLngBounds();
-            markers = visits.map(({coordinates, label, number, unassigned}) => {
+            markers = visits.map(({id, coordinates, label, number, unassigned, color}) => {
                 const position = new Tmapv2.LatLng(...coordinates);
                 bounds.extend(position);
                 const pin = document.createElement('button');
                 pin.type = 'button';
                 pin.className = unassigned ? 'dispatch-pin dispatch-pin-unassigned' : 'dispatch-pin';
-                pin.dataset.visit = number;
+                if (color) pin.style.backgroundColor = color;
+                pin.dataset.visit = id;
                 pin.textContent = number;
                 pin.title = label;
                 pin.setAttribute('aria-label', label);
