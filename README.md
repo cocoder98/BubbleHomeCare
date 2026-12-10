@@ -3,6 +3,7 @@
 Django가 `Project/templates/BubbleHomeCare.html`을 첫 화면으로 제공하며 고객 예약 접수·조회와 사진 첨부를 처리합니다. 개발과 실행은 `Project`에서 합니다.
 
 예약 테이블의 관계와 제약은 [예약 시스템 ERD](docs/booking-erd.md)에서 확인할 수 있습니다.
+팀 배정과 작업·결제·상담은 [전체 데이터베이스 ERD](docs/database-erd.md)에 정리되어 있습니다.
 
 화면 템플릿은 `Project/templates` 안에서 고객(`customer`), 관리자(`admin`), 기사(`worker`)와 공통 요소(`shared`)로 나뉩니다. 화면을 표시하고 폼을 처리하는 JavaScript는 `scripts`에 있습니다.
 

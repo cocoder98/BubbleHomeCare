@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2220" height="757" viewBox="0 0 2220 757" role="img">
+  <title>BubbleHomeCare — 계정·그룹·권한 ERD</title>
+  <desc>MySQL 컬럼, 키, 제약 및 외래 키 관계</desc>
+  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7" fill="none" stroke="#334155"/></marker></defs>
+  <rect width="2220" height="757" fill="#ffffff"/>
+  <g fill="none" stroke="#334155" stroke-width="1.45" marker-end="url(#arrow)">
+    <path d="M712 143.0 H725 V171.0 H796"/>
+    <path d="M712 516.0 H731 V199.0 H796"/>
+    <path d="M712 637.0 H737 V376.0 H796"/>
+    <path d="M712 143.0 H743 V60 H1477 V171.0 H1508"/>
+    <path d="M1424 320.0 H1461 V199.0 H1508"/>
+    <path d="M712 516.0 H755 V72 H1465 V348.0 H1508"/>
+    <path d="M1424 320.0 H1473 V376.0 H1508"/>
+  </g>
+  <g fill="#000000" font-family="Arial, Malgun Gothic, Apple SD Gothic Neo, sans-serif">
+    <text x="24" y="31" font-size="22" font-weight="700">BubbleHomeCare — 계정·그룹·권한 ERD</text>
+    <g id="auth_user">
+    <rect x="84" y="91" width="628" height="346" fill="#ffffff" stroke="#64748b"/>
+    <rect x="85" y="92" width="626" height="37" fill="#d8efff"/>
+    <text x="96" y="116" font-size="17" font-weight="700">auth_user</text>
+    <path d="M84 129 h628" stroke="#e2e8f0"/>
+    <text x="96" y="148" font-size="14">id</text>
+    <text x="272" y="148" font-size="13">INTEGER</text>
+    <text x="421" y="148" font-size="12" font-weight="700">PK</text>
+    <text x="484" y="148" font-size="11">자동 증가</text>
+    <path d="M84 157 h628" stroke="#e2e8f0"/>
+    <text x="96" y="176" font-size="14">password</text>
+    <text x="272" y="176" font-size="13">VARCHAR(128)</text>
+    <path d="M84 185 h628" stroke="#e2e8f0"/>
+    <text x="96" y="204" font-size="14">last_login</text>
+    <text x="272" y="204" font-size="13">DATETIME(6)</text>
+    <text x="484" y="204" font-size="11">NULL</text>
+    <path d="M84 213 h628" stroke="#e2e8f0"/>
+    <text x="96" y="232" font-size="14">is_superuser</text>
+    <text x="272" y="232" font-size="13">BOOLEAN</text>
+    <text x="484" y="232" font-size="11">Django 기본값 FALSE</text>
+    <path d="M84 241 h628" stroke="#e2e8f0"/>
+    <text x="96" y="260" font-size="14">username</text>
+    <text x="272" y="260" font-size="13">VARCHAR(150)</text>
+    <text x="421" y="260" font-size="12" font-weight="700">UK</text>
+    <path d="M84 269 h628" stroke="#e2e8f0"/>
+    <text x="96" y="288" font-size="14">first_name</text>
+    <text x="272" y="288" font-size="13">VARCHAR(150)</text>
+    <path d="M84 297 h628" stroke="#e2e8f0"/>
+    <text x="96" y="316" font-size="14">last_name</text>
+    <text x="272" y="316" font-size="13">VARCHAR(150)</text>
+    <path d="M84 325 h628" stroke="#e2e8f0"/>
+    <text x="96" y="344" font-size="14">email</text>
+    <text x="272" y="344" font-size="13">VARCHAR(254)</text>
+    <path d="M84 353 h628" stroke="#e2e8f0"/>
+    <text x="96" y="372" font-size="14">is_staff</text>
+    <text x="272" y="372" font-size="13">BOOLEAN</text>
+    <text x="484" y="372" font-size="11">Django 기본값 FALSE</text>
+    <path d="M84 381 h628" stroke="#e2e8f0"/>
+    <text x="96" y="400" font-size="14">is_active</text>
+    <text x="272" y="400" font-size="13">BOOLEAN</text>
+    <text x="484" y="400" font-size="11">Django 기본값 TRUE</text>
+    <path d="M84 409 h628" stroke="#e2e8f0"/>
+    <text x="96" y="428" font-size="14">date_joined</text>
+    <text x="272" y="428" font-size="13">DATETIME(6)</text>
+    </g>
+    <g id="auth_group">
+    <rect x="84" y="464" width="628" height="94" fill="#ffffff" stroke="#64748b"/>
+    <rect x="85" y="465" width="626" height="37" fill="#d8efff"/>
+    <text x="96" y="489" font-size="17" font-weight="700">auth_group</text>
+    <path d="M84 502 h628" stroke="#e2e8f0"/>
+    <text x="96" y="521" font-size="14">id</text>
+    <text x="272" y="521" font-size="13">INTEGER</text>
+    <text x="421" y="521" font-size="12" font-weight="700">PK</text>
+    <text x="484" y="521" font-size="11">자동 증가</text>
+    <path d="M84 530 h628" stroke="#e2e8f0"/>
+    <text x="96" y="549" font-size="14">name</text>
+    <text x="272" y="549" font-size="13">VARCHAR(150)</text>
+    <text x="421" y="549" font-size="12" font-weight="700">UK</text>
+    </g>
+    <g id="django_content_type">
+    <rect x="84" y="585" width="628" height="150" fill="#ffffff" stroke="#64748b"/>
+    <rect x="85" y="586" width="626" height="37" fill="#d8efff"/>
+    <text x="96" y="610" font-size="17" font-weight="700">django_content_type</text>
+    <path d="M84 623 h628" stroke="#e2e8f0"/>
+    <text x="96" y="642" font-size="14">id</text>
+    <text x="272" y="642" font-size="13">INTEGER</text>
+    <text x="421" y="642" font-size="12" font-weight="700">PK</text>
+    <text x="484" y="642" font-size="11">자동 증가</text>
+    <path d="M84 651 h628" stroke="#e2e8f0"/>
+    <text x="96" y="670" font-size="14">app_label</text>
+    <text x="272" y="670" font-size="13">VARCHAR(100)</text>
+    <path d="M84 679 h628" stroke="#e2e8f0"/>
+    <text x="96" y="698" font-size="14">model</text>
+    <text x="272" y="698" font-size="13">VARCHAR(100)</text>
+    <path d="M84 707 h628" stroke="#e2e8f0"/>
+    <text x="96" y="726" font-size="12" font-weight="700">UK</text>
+    <text x="166" y="726" font-size="12">app_label, model</text>
+    </g>
+    <g id="auth_user_groups">
+    <rect x="796" y="91" width="628" height="150" fill="#ffffff" stroke="#64748b"/>
+    <rect x="797" y="92" width="626" height="37" fill="#d8efff"/>
+    <text x="808" y="116" font-size="17" font-weight="700">auth_user_groups</text>
+    <path d="M796 129 h628" stroke="#e2e8f0"/>
+    <text x="808" y="148" font-size="14">id</text>
+    <text x="984" y="148" font-size="13">INTEGER</text>
+    <text x="1133" y="148" font-size="12" font-weight="700">PK</text>
+    <text x="1196" y="148" font-size="11">자동 증가</text>
+    <path d="M796 157 h628" stroke="#e2e8f0"/>
+    <text x="808" y="176" font-size="14">user_id</text>
+    <text x="984" y="176" font-size="13">INTEGER</text>
+    <text x="1133" y="176" font-size="12" font-weight="700">FK</text>
+    <text x="1196" y="176" font-size="11">auth_user.id</text>
+    <path d="M796 185 h628" stroke="#e2e8f0"/>
+    <text x="808" y="204" font-size="14">group_id</text>
+    <text x="984" y="204" font-size="13">INTEGER</text>
+    <text x="1133" y="204" font-size="12" font-weight="700">FK</text>
+    <text x="1196" y="204" font-size="11">auth_group.id</text>
+    <path d="M796 213 h628" stroke="#e2e8f0"/>
+    <text x="808" y="232" font-size="12" font-weight="700">UK</text>
+    <text x="878" y="232" font-size="12">user_id, group_id</text>
+    </g>
+    <g id="auth_permission">
+    <rect x="796" y="268" width="628" height="178" fill="#ffffff" stroke="#64748b"/>
+    <rect x="797" y="269" width="626" height="37" fill="#d8efff"/>
+    <text x="808" y="293" font-size="17" font-weight="700">auth_permission</text>
+    <path d="M796 306 h628" stroke="#e2e8f0"/>
+    <text x="808" y="325" font-size="14">id</text>
+    <text x="984" y="325" font-size="13">INTEGER</text>
+    <text x="1133" y="325" font-size="12" font-weight="700">PK</text>
+    <text x="1196" y="325" font-size="11">자동 증가</text>
+    <path d="M796 334 h628" stroke="#e2e8f0"/>
+    <text x="808" y="353" font-size="14">name</text>
+    <text x="984" y="353" font-size="13">VARCHAR(255)</text>
+    <path d="M796 362 h628" stroke="#e2e8f0"/>
+    <text x="808" y="381" font-size="14">content_type_id</text>
+    <text x="984" y="381" font-size="13">INTEGER</text>
+    <text x="1133" y="381" font-size="12" font-weight="700">FK</text>
+    <text x="1196" y="381" font-size="11">django_content_type.id</text>
+    <path d="M796 390 h628" stroke="#e2e8f0"/>
+    <text x="808" y="409" font-size="14">codename</text>
+    <text x="984" y="409" font-size="13">VARCHAR(100)</text>
+    <path d="M796 418 h628" stroke="#e2e8f0"/>
+    <text x="808" y="437" font-size="12" font-weight="700">UK</text>
+    <text x="878" y="437" font-size="12">content_type_id, codename</text>
+    </g>
+    <g id="auth_user_user_permissions">
+    <rect x="1508" y="91" width="628" height="150" fill="#ffffff" stroke="#64748b"/>
+    <rect x="1509" y="92" width="626" height="37" fill="#d8efff"/>
+    <text x="1520" y="116" font-size="17" font-weight="700">auth_user_user_permissions</text>
+    <path d="M1508 129 h628" stroke="#e2e8f0"/>
+    <text x="1520" y="148" font-size="14">id</text>
+    <text x="1696" y="148" font-size="13">INTEGER</text>
+    <text x="1845" y="148" font-size="12" font-weight="700">PK</text>
+    <text x="1908" y="148" font-size="11">자동 증가</text>
+    <path d="M1508 157 h628" stroke="#e2e8f0"/>
+    <text x="1520" y="176" font-size="14">user_id</text>
+    <text x="1696" y="176" font-size="13">INTEGER</text>
+    <text x="1845" y="176" font-size="12" font-weight="700">FK</text>
+    <text x="1908" y="176" font-size="11">auth_user.id</text>
+    <path d="M1508 185 h628" stroke="#e2e8f0"/>
+    <text x="1520" y="204" font-size="14">permission_id</text>
+    <text x="1696" y="204" font-size="13">INTEGER</text>
+    <text x="1845" y="204" font-size="12" font-weight="700">FK</text>
+    <text x="1908" y="204" font-size="11">auth_permission.id</text>
+    <path d="M1508 213 h628" stroke="#e2e8f0"/>
+    <text x="1520" y="232" font-size="12" font-weight="700">UK</text>
+    <text x="1590" y="232" font-size="12">user_id, permission_id</text>
+    </g>
+    <g id="auth_group_permissions">
+    <rect x="1508" y="268" width="628" height="150" fill="#ffffff" stroke="#64748b"/>
+    <rect x="1509" y="269" width="626" height="37" fill="#d8efff"/>
+    <text x="1520" y="293" font-size="17" font-weight="700">auth_group_permissions</text>
+    <path d="M1508 306 h628" stroke="#e2e8f0"/>
+    <text x="1520" y="325" font-size="14">id</text>
+    <text x="1696" y="325" font-size="13">INTEGER</text>
+    <text x="1845" y="325" font-size="12" font-weight="700">PK</text>
+    <text x="1908" y="325" font-size="11">자동 증가</text>
+    <path d="M1508 334 h628" stroke="#e2e8f0"/>
+    <text x="1520" y="353" font-size="14">group_id</text>
+    <text x="1696" y="353" font-size="13">INTEGER</text>
+    <text x="1845" y="353" font-size="12" font-weight="700">FK</text>
+    <text x="1908" y="353" font-size="11">auth_group.id</text>
+    <path d="M1508 362 h628" stroke="#e2e8f0"/>
+    <text x="1520" y="381" font-size="14">permission_id</text>
+    <text x="1696" y="381" font-size="13">INTEGER</text>
+    <text x="1845" y="381" font-size="12" font-weight="700">FK</text>
+    <text x="1908" y="381" font-size="11">auth_permission.id</text>
+    <path d="M1508 390 h628" stroke="#e2e8f0"/>
+    <text x="1520" y="409" font-size="12" font-weight="700">UK</text>
+    <text x="1590" y="409" font-size="12">group_id, permission_id</text>
+    </g>
+  </g>
+</svg>

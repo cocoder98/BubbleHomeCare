@@ -39,7 +39,7 @@ TIME_ZONE = "Asia/Seoul"
 # Visit dates are stored in Seoul local time. Audit timestamps are stored in UTC.
 USE_TZ = False
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-INSTALLED_APPS = ["bookings"]
+INSTALLED_APPS = ["django.contrib.contenttypes", "django.contrib.auth", "bookings", "operations"]
 
 if os.environ.get("BOOKING_DB_URL") and not os.environ.get("BOOKING_DB_NAME"):
     raise ImproperlyConfigured("Set BOOKING_DB_NAME, BOOKING_DB_HOST and BOOKING_DB_PORT for MySQL.")

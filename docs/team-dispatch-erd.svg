@@ -1,0 +1,370 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="3142" height="911" viewBox="0 0 3142 911" role="img">
+  <title>BubbleHomeCare — 직원·팀·방문 배정 ERD</title>
+  <desc>MySQL 컬럼, 키, 제약 및 외래 키 관계</desc>
+  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7" fill="none" stroke="#334155"/></marker></defs>
+  <rect width="3142" height="911" fill="#ffffff"/>
+  <g fill="none" stroke="#334155" stroke-width="1.45" marker-end="url(#arrow)">
+    <path d="M754 185.0 H767 V269.0 H880"/>
+    <path d="M754 558.0 H773 V418.0 H880"/>
+    <path d="M1508 185.0 H1533 V446.0 H1508"/>
+    <path d="M754 185.0 H785 V679.0 H880"/>
+    <path d="M754 558.0 H791 V66 H1597 V213.0 H1634"/>
+    <path d="M1508 185.0 H1551 V241.0 H1634"/>
+    <path d="M2388 185.0 H2311 V530.0 H2262"/>
+    <path d="M1508 362.0 H1563 V558.0 H1634"/>
+    <path d="M754 763.0 H815 V90 H1573 V735.0 H1634"/>
+    <path d="M1508 185.0 H1575 V763.0 H1634"/>
+    <path d="M3016 185.0 H3089 V614.0 H3016"/>
+    <path d="M1508 362.0 H1587 V108 H2309 V642.0 H2388"/>
+    <path d="M1508 362.0 H1593 V114 H2303 V670.0 H2388"/>
+    <path d="M754 185.0 H845 V120 H2297 V754.0 H2388"/>
+  </g>
+  <g fill="#000000" font-family="Arial, Malgun Gothic, Apple SD Gothic Neo, sans-serif">
+    <text x="24" y="31" font-size="22" font-weight="700">BubbleHomeCare — 직원·팀·방문 배정 ERD</text>
+    <g id="auth_user">
+    <rect x="126" y="133" width="628" height="346" fill="#ffffff" stroke="#64748b"/>
+    <rect x="127" y="134" width="626" height="37" fill="#d8efff"/>
+    <text x="138" y="158" font-size="17" font-weight="700">auth_user</text>
+    <path d="M126 171 h628" stroke="#e2e8f0"/>
+    <text x="138" y="190" font-size="14">id</text>
+    <text x="314" y="190" font-size="13">INTEGER</text>
+    <text x="463" y="190" font-size="12" font-weight="700">PK</text>
+    <text x="526" y="190" font-size="11">자동 증가</text>
+    <path d="M126 199 h628" stroke="#e2e8f0"/>
+    <text x="138" y="218" font-size="14">password</text>
+    <text x="314" y="218" font-size="13">VARCHAR(128)</text>
+    <path d="M126 227 h628" stroke="#e2e8f0"/>
+    <text x="138" y="246" font-size="14">last_login</text>
+    <text x="314" y="246" font-size="13">DATETIME(6)</text>
+    <text x="526" y="246" font-size="11">NULL</text>
+    <path d="M126 255 h628" stroke="#e2e8f0"/>
+    <text x="138" y="274" font-size="14">is_superuser</text>
+    <text x="314" y="274" font-size="13">BOOLEAN</text>
+    <text x="526" y="274" font-size="11">Django 기본값 FALSE</text>
+    <path d="M126 283 h628" stroke="#e2e8f0"/>
+    <text x="138" y="302" font-size="14">username</text>
+    <text x="314" y="302" font-size="13">VARCHAR(150)</text>
+    <text x="463" y="302" font-size="12" font-weight="700">UK</text>
+    <path d="M126 311 h628" stroke="#e2e8f0"/>
+    <text x="138" y="330" font-size="14">first_name</text>
+    <text x="314" y="330" font-size="13">VARCHAR(150)</text>
+    <path d="M126 339 h628" stroke="#e2e8f0"/>
+    <text x="138" y="358" font-size="14">last_name</text>
+    <text x="314" y="358" font-size="13">VARCHAR(150)</text>
+    <path d="M126 367 h628" stroke="#e2e8f0"/>
+    <text x="138" y="386" font-size="14">email</text>
+    <text x="314" y="386" font-size="13">VARCHAR(254)</text>
+    <path d="M126 395 h628" stroke="#e2e8f0"/>
+    <text x="138" y="414" font-size="14">is_staff</text>
+    <text x="314" y="414" font-size="13">BOOLEAN</text>
+    <text x="526" y="414" font-size="11">Django 기본값 FALSE</text>
+    <path d="M126 423 h628" stroke="#e2e8f0"/>
+    <text x="138" y="442" font-size="14">is_active</text>
+    <text x="314" y="442" font-size="13">BOOLEAN</text>
+    <text x="526" y="442" font-size="11">Django 기본값 TRUE</text>
+    <path d="M126 451 h628" stroke="#e2e8f0"/>
+    <text x="138" y="470" font-size="14">date_joined</text>
+    <text x="314" y="470" font-size="13">DATETIME(6)</text>
+    </g>
+    <g id="dispatch_teams">
+    <rect x="126" y="506" width="628" height="178" fill="#ffffff" stroke="#64748b"/>
+    <rect x="127" y="507" width="626" height="37" fill="#d8efff"/>
+    <text x="138" y="531" font-size="17" font-weight="700">dispatch_teams</text>
+    <path d="M126 544 h628" stroke="#e2e8f0"/>
+    <text x="138" y="563" font-size="14">id</text>
+    <text x="314" y="563" font-size="13">BIGINT</text>
+    <text x="463" y="563" font-size="12" font-weight="700">PK</text>
+    <text x="526" y="563" font-size="11">자동 증가</text>
+    <path d="M126 572 h628" stroke="#e2e8f0"/>
+    <text x="138" y="591" font-size="14">code</text>
+    <text x="314" y="591" font-size="13">VARCHAR(20)</text>
+    <text x="463" y="591" font-size="12" font-weight="700">UK</text>
+    <path d="M126 600 h628" stroke="#e2e8f0"/>
+    <text x="138" y="619" font-size="14">name</text>
+    <text x="314" y="619" font-size="13">VARCHAR(80)</text>
+    <path d="M126 628 h628" stroke="#e2e8f0"/>
+    <text x="138" y="647" font-size="14">map_color</text>
+    <text x="314" y="647" font-size="13">VARCHAR(7)</text>
+    <path d="M126 656 h628" stroke="#e2e8f0"/>
+    <text x="138" y="675" font-size="14">is_active</text>
+    <text x="314" y="675" font-size="13">BOOLEAN</text>
+    <text x="526" y="675" font-size="11">Django 기본값 TRUE</text>
+    </g>
+    <g id="services">
+    <rect x="126" y="711" width="628" height="178" fill="#ffffff" stroke="#64748b"/>
+    <rect x="127" y="712" width="626" height="37" fill="#d8efff"/>
+    <text x="138" y="736" font-size="17" font-weight="700">services</text>
+    <path d="M126 749 h628" stroke="#e2e8f0"/>
+    <text x="138" y="768" font-size="14">id</text>
+    <text x="314" y="768" font-size="13">BIGINT</text>
+    <text x="463" y="768" font-size="12" font-weight="700">PK</text>
+    <text x="526" y="768" font-size="11">자동 증가</text>
+    <path d="M126 777 h628" stroke="#e2e8f0"/>
+    <text x="138" y="796" font-size="14">code</text>
+    <text x="314" y="796" font-size="13">VARCHAR(40)</text>
+    <text x="463" y="796" font-size="12" font-weight="700">UK</text>
+    <path d="M126 805 h628" stroke="#e2e8f0"/>
+    <text x="138" y="824" font-size="14">name</text>
+    <text x="314" y="824" font-size="13">VARCHAR(80)</text>
+    <path d="M126 833 h628" stroke="#e2e8f0"/>
+    <text x="138" y="852" font-size="14">base_price</text>
+    <text x="314" y="852" font-size="13">INTEGER UNSIGNED</text>
+    <text x="526" y="852" font-size="11">NULL</text>
+    <path d="M126 861 h628" stroke="#e2e8f0"/>
+    <text x="138" y="880" font-size="14">is_active</text>
+    <text x="314" y="880" font-size="13">BOOLEAN</text>
+    <text x="526" y="880" font-size="11">Django 기본값 TRUE</text>
+    </g>
+    <g id="technicians">
+    <rect x="880" y="133" width="628" height="150" fill="#ffffff" stroke="#64748b"/>
+    <rect x="881" y="134" width="626" height="37" fill="#d8efff"/>
+    <text x="892" y="158" font-size="17" font-weight="700">technicians</text>
+    <path d="M880 171 h628" stroke="#e2e8f0"/>
+    <text x="892" y="190" font-size="14">id</text>
+    <text x="1068" y="190" font-size="13">BIGINT</text>
+    <text x="1217" y="190" font-size="12" font-weight="700">PK</text>
+    <text x="1280" y="190" font-size="11">자동 증가</text>
+    <path d="M880 199 h628" stroke="#e2e8f0"/>
+    <text x="892" y="218" font-size="14">display_name</text>
+    <text x="1068" y="218" font-size="13">VARCHAR(100)</text>
+    <path d="M880 227 h628" stroke="#e2e8f0"/>
+    <text x="892" y="246" font-size="14">is_available</text>
+    <text x="1068" y="246" font-size="13">BOOLEAN</text>
+    <text x="1280" y="246" font-size="11">Django 기본값 TRUE</text>
+    <path d="M880 255 h628" stroke="#e2e8f0"/>
+    <text x="892" y="274" font-size="14">account_id</text>
+    <text x="1068" y="274" font-size="13">INTEGER</text>
+    <text x="1217" y="274" font-size="12" font-weight="700">FK, UK</text>
+    <text x="1280" y="274" font-size="11">auth_user.id</text>
+    </g>
+    <g id="visit_routes">
+    <rect x="880" y="310" width="628" height="234" fill="#ffffff" stroke="#64748b"/>
+    <rect x="881" y="311" width="626" height="37" fill="#d8efff"/>
+    <text x="892" y="335" font-size="17" font-weight="700">visit_routes</text>
+    <path d="M880 348 h628" stroke="#e2e8f0"/>
+    <text x="892" y="367" font-size="14">id</text>
+    <text x="1068" y="367" font-size="13">BIGINT</text>
+    <text x="1217" y="367" font-size="12" font-weight="700">PK</text>
+    <text x="1280" y="367" font-size="11">자동 증가</text>
+    <path d="M880 376 h628" stroke="#e2e8f0"/>
+    <text x="892" y="395" font-size="14">visit_date</text>
+    <text x="1068" y="395" font-size="13">DATE</text>
+    <path d="M880 404 h628" stroke="#e2e8f0"/>
+    <text x="892" y="423" font-size="14">team_id</text>
+    <text x="1068" y="423" font-size="13">BIGINT</text>
+    <text x="1217" y="423" font-size="12" font-weight="700">FK</text>
+    <text x="1280" y="423" font-size="11">dispatch_teams.id / NULL</text>
+    <path d="M880 432 h628" stroke="#e2e8f0"/>
+    <text x="892" y="451" font-size="14">technician_id</text>
+    <text x="1068" y="451" font-size="13">BIGINT</text>
+    <text x="1217" y="451" font-size="12" font-weight="700">FK</text>
+    <text x="1280" y="451" font-size="11">technicians.id / NULL</text>
+    <path d="M880 460 h628" stroke="#e2e8f0"/>
+    <text x="892" y="479" font-size="12" font-weight="700">UK</text>
+    <text x="962" y="479" font-size="12">technician_id, visit_date</text>
+    <path d="M880 488 h628" stroke="#e2e8f0"/>
+    <text x="892" y="507" font-size="12" font-weight="700">UK</text>
+    <text x="962" y="507" font-size="12">team_id, visit_date</text>
+    <path d="M880 516 h628" stroke="#e2e8f0"/>
+    <text x="892" y="535" font-size="12" font-weight="700">CHECK</text>
+    <text x="962" y="535" font-size="12">team_id와 technician_id 중 하나만 입력</text>
+    </g>
+    <g id="staff_preferences">
+    <rect x="880" y="571" width="628" height="122" fill="#ffffff" stroke="#64748b"/>
+    <rect x="881" y="572" width="626" height="37" fill="#d8efff"/>
+    <text x="892" y="596" font-size="17" font-weight="700">staff_preferences</text>
+    <path d="M880 609 h628" stroke="#e2e8f0"/>
+    <text x="892" y="628" font-size="14">id</text>
+    <text x="1068" y="628" font-size="13">BIGINT</text>
+    <text x="1217" y="628" font-size="12" font-weight="700">PK</text>
+    <text x="1280" y="628" font-size="11">자동 증가</text>
+    <path d="M880 637 h628" stroke="#e2e8f0"/>
+    <text x="892" y="656" font-size="14">status_notifications</text>
+    <text x="1068" y="656" font-size="13">BOOLEAN</text>
+    <text x="1280" y="656" font-size="11">Django 기본값 FALSE</text>
+    <path d="M880 665 h628" stroke="#e2e8f0"/>
+    <text x="892" y="684" font-size="14">account_id</text>
+    <text x="1068" y="684" font-size="13">INTEGER</text>
+    <text x="1217" y="684" font-size="12" font-weight="700">FK, UK</text>
+    <text x="1280" y="684" font-size="11">auth_user.id</text>
+    </g>
+    <g id="team_memberships">
+    <rect x="1634" y="133" width="628" height="234" fill="#ffffff" stroke="#64748b"/>
+    <rect x="1635" y="134" width="626" height="37" fill="#d8efff"/>
+    <text x="1646" y="158" font-size="17" font-weight="700">team_memberships</text>
+    <path d="M1634 171 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="190" font-size="14">id</text>
+    <text x="1822" y="190" font-size="13">BIGINT</text>
+    <text x="1971" y="190" font-size="12" font-weight="700">PK</text>
+    <text x="2034" y="190" font-size="11">자동 증가</text>
+    <path d="M1634 199 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="218" font-size="14">team_id</text>
+    <text x="1822" y="218" font-size="13">BIGINT</text>
+    <text x="1971" y="218" font-size="12" font-weight="700">FK</text>
+    <text x="2034" y="218" font-size="11">dispatch_teams.id</text>
+    <path d="M1634 227 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="246" font-size="14">technician_id</text>
+    <text x="1822" y="246" font-size="13">BIGINT</text>
+    <text x="1971" y="246" font-size="12" font-weight="700">FK</text>
+    <text x="2034" y="246" font-size="11">technicians.id</text>
+    <path d="M1634 255 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="274" font-size="14">starts_on</text>
+    <text x="1822" y="274" font-size="13">DATE</text>
+    <path d="M1634 283 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="302" font-size="14">ends_on</text>
+    <text x="1822" y="302" font-size="13">DATE</text>
+    <text x="2034" y="302" font-size="11">NULL</text>
+    <path d="M1634 311 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="330" font-size="12" font-weight="700">UK</text>
+    <text x="1716" y="330" font-size="12">technician_id, starts_on</text>
+    <path d="M1634 339 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="358" font-size="12" font-weight="700">CHECK</text>
+    <text x="1716" y="358" font-size="12">ends_on이 있으면 starts_on 이상</text>
+    </g>
+    <g id="visit_assignments">
+    <rect x="1634" y="394" width="628" height="234" fill="#ffffff" stroke="#64748b"/>
+    <rect x="1635" y="395" width="626" height="37" fill="#d8efff"/>
+    <text x="1646" y="419" font-size="17" font-weight="700">visit_assignments</text>
+    <path d="M1634 432 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="451" font-size="14">id</text>
+    <text x="1822" y="451" font-size="13">BIGINT</text>
+    <text x="1971" y="451" font-size="12" font-weight="700">PK</text>
+    <text x="2034" y="451" font-size="11">자동 증가</text>
+    <path d="M1634 460 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="479" font-size="14">stop_number</text>
+    <text x="1822" y="479" font-size="13">SMALLINT UNSIGNED</text>
+    <text x="2034" y="479" font-size="11">NULL</text>
+    <path d="M1634 488 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="507" font-size="14">assigned_at</text>
+    <text x="1822" y="507" font-size="13">DATETIME(6)</text>
+    <path d="M1634 516 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="535" font-size="14">booking_id</text>
+    <text x="1822" y="535" font-size="13">BIGINT</text>
+    <text x="1971" y="535" font-size="12" font-weight="700">FK, UK</text>
+    <text x="2034" y="535" font-size="11">bookings.id</text>
+    <path d="M1634 544 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="563" font-size="14">route_id</text>
+    <text x="1822" y="563" font-size="13">BIGINT</text>
+    <text x="1971" y="563" font-size="12" font-weight="700">FK</text>
+    <text x="2034" y="563" font-size="11">visit_routes.id</text>
+    <path d="M1634 572 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="591" font-size="12" font-weight="700">UK</text>
+    <text x="1716" y="591" font-size="12">route_id, stop_number</text>
+    <path d="M1634 600 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="619" font-size="12" font-weight="700">CHECK</text>
+    <text x="1716" y="619" font-size="12">stop_number가 있으면 0보다 커야 함</text>
+    </g>
+    <g id="technician_services">
+    <rect x="1634" y="655" width="628" height="150" fill="#ffffff" stroke="#64748b"/>
+    <rect x="1635" y="656" width="626" height="37" fill="#d8efff"/>
+    <text x="1646" y="680" font-size="17" font-weight="700">technician_services</text>
+    <path d="M1634 693 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="712" font-size="14">id</text>
+    <text x="1822" y="712" font-size="13">BIGINT</text>
+    <text x="1971" y="712" font-size="12" font-weight="700">PK</text>
+    <text x="2034" y="712" font-size="11">자동 증가</text>
+    <path d="M1634 721 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="740" font-size="14">service_id</text>
+    <text x="1822" y="740" font-size="13">BIGINT</text>
+    <text x="1971" y="740" font-size="12" font-weight="700">FK</text>
+    <text x="2034" y="740" font-size="11">services.id</text>
+    <path d="M1634 749 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="768" font-size="14">technician_id</text>
+    <text x="1822" y="768" font-size="13">BIGINT</text>
+    <text x="1971" y="768" font-size="12" font-weight="700">FK</text>
+    <text x="2034" y="768" font-size="11">technicians.id</text>
+    <path d="M1634 777 h628" stroke="#e2e8f0"/>
+    <text x="1646" y="796" font-size="12" font-weight="700">UK</text>
+    <text x="1716" y="796" font-size="12">technician_id, service_id</text>
+    </g>
+    <g id="bookings">
+    <rect x="2388" y="133" width="628" height="374" fill="#ffffff" stroke="#64748b"/>
+    <rect x="2389" y="134" width="626" height="37" fill="#d8efff"/>
+    <text x="2400" y="158" font-size="17" font-weight="700">bookings</text>
+    <path d="M2388 171 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="190" font-size="14">id</text>
+    <text x="2576" y="190" font-size="13">BIGINT</text>
+    <text x="2725" y="190" font-size="12" font-weight="700">PK</text>
+    <text x="2788" y="190" font-size="11">자동 증가</text>
+    <path d="M2388 199 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="218" font-size="14">receipt_no</text>
+    <text x="2576" y="218" font-size="13">VARCHAR(40)</text>
+    <text x="2725" y="218" font-size="12" font-weight="700">UK</text>
+    <path d="M2388 227 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="246" font-size="14">customer_name</text>
+    <text x="2576" y="246" font-size="13">VARCHAR(100)</text>
+    <path d="M2388 255 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="274" font-size="14">customer_phone</text>
+    <text x="2576" y="274" font-size="13">VARCHAR(20)</text>
+    <path d="M2388 283 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="302" font-size="14">visit_address</text>
+    <text x="2576" y="302" font-size="13">VARCHAR(300)</text>
+    <path d="M2388 311 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="330" font-size="14">preferred_visit_at</text>
+    <text x="2576" y="330" font-size="13">DATETIME(6)</text>
+    <path d="M2388 339 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="358" font-size="14">confirmed_visit_at</text>
+    <text x="2576" y="358" font-size="13">DATETIME(6)</text>
+    <text x="2788" y="358" font-size="11">NULL</text>
+    <path d="M2388 367 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="386" font-size="14">customer_note</text>
+    <text x="2576" y="386" font-size="13">LONGTEXT</text>
+    <text x="2788" y="386" font-size="11">NULL</text>
+    <path d="M2388 395 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="414" font-size="14">status</text>
+    <text x="2576" y="414" font-size="13">VARCHAR(32)</text>
+    <path d="M2388 423 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="442" font-size="14">created_at</text>
+    <text x="2576" y="442" font-size="13">DATETIME(6)</text>
+    <path d="M2388 451 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="470" font-size="14">idempotency_key</text>
+    <text x="2576" y="470" font-size="13">VARCHAR(64)</text>
+    <text x="2725" y="470" font-size="12" font-weight="700">UK</text>
+    <path d="M2388 479 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="498" font-size="14">request_fingerprint</text>
+    <text x="2576" y="498" font-size="13">VARCHAR(64)</text>
+    </g>
+    <g id="visit_assignment_history">
+    <rect x="2388" y="534" width="628" height="262" fill="#ffffff" stroke="#64748b"/>
+    <rect x="2389" y="535" width="626" height="37" fill="#d8efff"/>
+    <text x="2400" y="559" font-size="17" font-weight="700">visit_assignment_history</text>
+    <path d="M2388 572 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="591" font-size="14">id</text>
+    <text x="2576" y="591" font-size="13">BIGINT</text>
+    <text x="2725" y="591" font-size="12" font-weight="700">PK</text>
+    <text x="2788" y="591" font-size="11">자동 증가</text>
+    <path d="M2388 600 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="619" font-size="14">booking_id</text>
+    <text x="2576" y="619" font-size="13">BIGINT</text>
+    <text x="2725" y="619" font-size="12" font-weight="700">FK</text>
+    <text x="2788" y="619" font-size="11">bookings.id</text>
+    <path d="M2388 628 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="647" font-size="14">previous_route_id</text>
+    <text x="2576" y="647" font-size="13">BIGINT</text>
+    <text x="2725" y="647" font-size="12" font-weight="700">FK</text>
+    <text x="2788" y="647" font-size="11">visit_routes.id / NULL</text>
+    <path d="M2388 656 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="675" font-size="14">new_route_id</text>
+    <text x="2576" y="675" font-size="13">BIGINT</text>
+    <text x="2725" y="675" font-size="12" font-weight="700">FK</text>
+    <text x="2788" y="675" font-size="11">visit_routes.id / NULL</text>
+    <path d="M2388 684 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="703" font-size="14">previous_stop_number</text>
+    <text x="2576" y="703" font-size="13">SMALLINT UNSIGNED</text>
+    <text x="2788" y="703" font-size="11">NULL</text>
+    <path d="M2388 712 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="731" font-size="14">new_stop_number</text>
+    <text x="2576" y="731" font-size="13">SMALLINT UNSIGNED</text>
+    <text x="2788" y="731" font-size="11">NULL</text>
+    <path d="M2388 740 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="759" font-size="14">changed_by_id</text>
+    <text x="2576" y="759" font-size="13">INTEGER</text>
+    <text x="2725" y="759" font-size="12" font-weight="700">FK</text>
+    <text x="2788" y="759" font-size="11">auth_user.id</text>
+    <path d="M2388 768 h628" stroke="#e2e8f0"/>
+    <text x="2400" y="787" font-size="14">changed_at</text>
+    <text x="2576" y="787" font-size="13">DATETIME(6)</text>
+    </g>
+  </g>
+</svg>
