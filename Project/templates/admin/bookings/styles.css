@@ -113,7 +113,8 @@
     vertical-align: middle;
 }
 
-#dispatch-plan {
+#dispatch-plan,
+.admin-booking-dialog {
     max-width: min(680px, calc(100% - 32px));
     max-height: 85vh;
     border: 1px solid #e0e7ef;
@@ -121,7 +122,8 @@
     color: #14243b;
 }
 
-#dispatch-plan::backdrop {
+#dispatch-plan::backdrop,
+.admin-booking-dialog::backdrop {
     background: #10243e66;
 }
 
@@ -173,4 +175,110 @@
 
 .dispatch-team-summary :is(th, td):not(:first-child) {
     text-align: right;
+}
+
+.admin-booking-dialog {
+    width: min(560px, calc(100% - 32px));
+    padding: 20px;
+}
+
+#dispatch-board {
+    width: min(1100px, calc(100% - 24px));
+    max-height: 90vh;
+    border: 1px solid #e0e7ef;
+    border-radius: 12px;
+    color: #14243b;
+}
+
+#dispatch-board::backdrop {
+    background: #10243e66;
+}
+
+#dispatch-board-lanes {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(175px, 1fr));
+    gap: 10px;
+    overflow: auto;
+}
+
+.dispatch-board-lane {
+    transition: background-color 120ms ease, border-color 120ms ease;
+    min-height: 185px;
+    padding: 9px;
+    background: #f4f7fb;
+    border: 1px solid #d9e2ee;
+    border-radius: 8px;
+}
+
+.dispatch-board-lane ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.dispatch-board-order {
+    position: relative;
+    display: grid;
+    gap: 4px;
+    margin: 6px 0;
+    padding: 8px;
+    border: 1px solid #d9e2ee;
+    border-radius: 8px;
+    background: white;
+    cursor: grab;
+}
+
+.dispatch-board-actions,
+#dispatch-board form {
+    display: flex;
+    gap: 6px;
+}
+
+.dispatch-board-actions select {
+    min-width: 0;
+    padding: 3px;
+}
+
+.dispatch-board-actions button {
+    padding: 4px 8px;
+}
+
+#dispatch-board form {
+    justify-content: end;
+    margin-top: 12px;
+}
+
+
+.dispatch-board-drop-lane {
+    background-color: #e8f1ff;
+    border-color: #2563eb;
+}
+
+
+.dispatch-board-dragging {
+    opacity: .45;
+}
+
+.dispatch-board-order[data-drop-edge]::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    height: 3px;
+    border-radius: 2px;
+    background: #2563eb;
+    pointer-events: none;
+}
+
+.dispatch-board-order[data-drop-edge="before"]::after {
+    top: -5px;
+}
+
+.dispatch-board-order[data-drop-edge="after"]::after {
+    bottom: -5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dispatch-board-lane {
+        transition: none;
+    }
 }

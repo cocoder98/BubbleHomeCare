@@ -45,10 +45,22 @@
                     <span class="dispatch-team-dot" style="background-color:${team.color}"></span> ${esc(team.name)}
                 </label>`).join('')}
             </fieldset>
+            <button type="button" onclick="openDispatchBoard()">팀 단위 할당</button>
             <button id="dispatch-optimize" type="submit" disabled>최적 경로 계산</button>
         </form>
         <div id="dispatch-rows"></div>
         <p id="dispatch-feedback" role="status"></p>
+        <dialog id="dispatch-board" aria-labelledby="dispatch-board-title">
+            <h2 id="dispatch-board-title">팀 단위 할당</h2>
+            <p id="dispatch-board-date"></p>
+            <p class="muted">주문을 다른 팀으로 끌어 옮기거나, 같은 팀 안에서 위아래로 이동해 방문 순서를 바꿀 수 있습니다.</p>
+            <div id="dispatch-board-lanes"></div>
+            <p id="dispatch-board-feedback" role="status"></p>
+            <form method="dialog">
+                <button type="submit">닫기</button>
+                <button id="dispatch-board-save" class="primary" type="button" disabled>할당 저장</button>
+            </form>
+        </dialog>
         <dialog id="dispatch-plan" aria-labelledby="dispatch-plan-title">
             <h2 id="dispatch-plan-title">팀별 방문 경로</h2>
             <div id="dispatch-plan-results"></div>

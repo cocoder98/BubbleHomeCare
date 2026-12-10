@@ -5,8 +5,6 @@ function admin() {
             return `{% include "admin/dashboard.html" %}`;
         case '주문 내역':
             return `{% include "admin/bookings/list.html" %}`;
-        case '예약 상세':
-            return card('예약 상세', `{% include "admin/bookings/detail.html" %}`);
         case '상담 관리':
             return card('상담 등록', `{% include "admin/support/consultations.html" %}`);
         case '녹음 파일 관리':
@@ -96,11 +94,63 @@ function saveTeamAssignments(assignments) {
     return '';
 }
 
+function openAdminBooking(id, trigger) {
+    if (!data.some(booking => booking.id === id) || document.getElementById('admin-booking-dialog')) return;
+    selected = id;
+    const sourcePage = page;
+    const dialog = document.createElement('dialog');
+    dialog.id = 'admin-booking-dialog';
+    dialog.className = 'admin-booking-dialog';
+    dialog.setAttribute('aria-labelledby', 'admin-booking-title');
+    dialog.innerHTML = `<div class="dispatch-heading">
+        <h2 id="admin-booking-title">예약 상세</h2>
+        <form method="dialog"><button autofocus>닫기</button></form>
+    </div><div id="admin-booking-content"></div><p id="admin-booking-feedback" role="status"></p>`;
+    dialog.addEventListener('close', () => {
+        dialog.remove();
+        if (role !== 'admin' || page !== sourcePage) return;
+        if (dialog.dataset.changed) {
+            if (page === '주문 내역') renderDispatch();
+            else render();
+        }
+        const activeButton = trigger?.isConnected ? trigger : [...document.querySelectorAll('button[data-booking]')]
+            .find(button => button.dataset.booking === id);
+        (activeButton || document.querySelector('.dispatch-filters select'))?.focus();
+    }, {once: true});
+    document.getElementById('app').append(dialog);
+    renderAdminBookingDetail();
+    dialog.showModal();
+}
+
+function renderAdminBookingDetail() {
+    const r = current();
+    document.getElementById('admin-booking-content').innerHTML = `{% include "admin/bookings/detail.html" %}`;
+}
+
+function updateAdminBooking(status) {
+    const booking = current();
+    const price = status === '견적 확정' ? Math.max(0, Number(val('price'))) : booking.price;
+    const updated = data.map(entry => entry.id === booking.id ? {...entry, price, status} : entry);
+    if (!save(updated)) return showAdminBookingFeedback('브라우저에 예약을 저장하지 못했습니다.');
+    data = updated;
+    markAdminBookingChanged('예약 변경사항이 저장되었습니다.');
+}
+
 function assign() {
     const error = saveTeamAssignments([{booking: current(), teamId: val('booking-team')}]);
-    if (error) return toast(error);
-    render();
-    toast('팀 배정이 저장되었습니다.');
+    if (error) return showAdminBookingFeedback(error);
+    markAdminBookingChanged('팀 배정이 저장되었습니다.');
+}
+
+function markAdminBookingChanged(message) {
+    document.getElementById('admin-booking-dialog').dataset.changed = 'true';
+    renderAdminBookingDetail();
+    document.querySelector('#admin-booking-dialog form button').focus();
+    showAdminBookingFeedback(message);
+}
+
+function showAdminBookingFeedback(message) {
+    document.getElementById('admin-booking-feedback').textContent = message;
 }
 
 function dispatchRows() {
@@ -159,7 +209,7 @@ function renderDispatch() {
             <thead><tr><th scope="col"><input id="dispatch-select-all" type="checkbox" aria-label="배정 가능한 예약 전체 선택" onchange="selectAllDispatch(this.checked)"></th><th scope="col">예약</th><th scope="col">방문 일정</th><th scope="col">상태</th><th scope="col">담당 팀</th></tr></thead>
             <tbody>${bookings.map(booking => `<tr data-booking="${esc(booking.id)}" tabindex="-1">
                 <td><input type="checkbox" aria-label="${esc(booking.id)} 선택" data-booking="${esc(booking.id)}" onchange="selectDispatchBooking(this)" ${canAssign(booking) ? '' : 'disabled'}></td>
-                <td><button type="button" data-booking="${esc(booking.id)}" onclick="openJob(this.dataset.booking)">${esc(booking.id)}</button>
+                <td><button type="button" data-booking="${esc(booking.id)}" onclick="openJob(this.dataset.booking,this)">${esc(booking.id)}</button>
                     <small>${esc(booking.name)} · ${esc(booking.type)}</small>
                     <small>${esc(booking.address)}</small></td>
                 <td>${esc(booking.date)}<small>${esc(booking.time)}</small></td>
@@ -367,4 +417,191 @@ function refreshDispatchMap(bookings = dispatchRows(), rows = [...document.query
     document.getElementById('dispatch-map-legend').innerHTML = dispatchTeams.filter(team => visibleTeams.has(team))
         .map(team => `<span><i class="dispatch-team-dot" style="background-color:${team.color}"></i> ${esc(team.name)}</span>`).join('');
     message.textContent = `지도 ${visits.length}건 / 조회 ${bookings.length}건 · 숫자는 팀별 방문 순서 · –는 순서 없음`;
+}
+
+function openDispatchBoard() {
+    const date = dispatchFilters.date;
+    const bookings = data.filter(booking => canAssign(booking) && booking.date === date);
+    const byId = new Map(bookings.map(booking => [booking.id, booking]));
+    const teams = [{id: '', name: '미배정'}, ...dispatchTeams];
+    const lanes = new Map(teams.map(team => [team.id, []]));
+    const dialog = document.getElementById('dispatch-board');
+    const board = document.getElementById('dispatch-board-lanes');
+    const feedback = document.getElementById('dispatch-board-feedback');
+    const saveButton = document.getElementById('dispatch-board-save');
+    let draggedCard;
+    let dropLane;
+    let dropCard;
+
+    function clearDropTarget() {
+        dropLane?.classList.remove('dispatch-board-drop-lane');
+        dropCard?.removeAttribute('data-drop-edge');
+        dropLane = undefined;
+        dropCard = undefined;
+    }
+
+    function clearDrag() {
+        clearDropTarget();
+        draggedCard?.classList.remove('dispatch-board-dragging');
+        draggedCard = undefined;
+    }
+
+    function dropPosition(event) {
+        if (!draggedCard) return;
+        const lane = event.target.closest('[data-team]');
+        if (!lane || (!lane.dataset.team && lane.contains(draggedCard))) return;
+        const card = event.target.closest('[data-id]');
+        const rect = card?.getBoundingClientRect();
+        const after = rect && event.clientY > rect.top + rect.height / 2;
+        return {lane, card, after};
+    }
+
+    bookings.sort((a, b) => (dispatchVisitSequence(a) ?? Infinity) - (dispatchVisitSequence(b) ?? Infinity)
+        || a.time.localeCompare(b.time) || a.id.localeCompare(b.id));
+    for (const booking of bookings) lanes.get(storedDispatchTeam(booking)?.id ?? '').push(booking.id);
+    const originalLanes = new Map([...lanes].map(([id, orders]) => [id, [...orders]]));
+
+    function renderBoard(focusId) {
+        board.innerHTML = teams.map(team => {
+            const orders = lanes.get(team.id);
+            let quantity = 0;
+            let amount = 0;
+            for (const id of orders) {
+                const booking = byId.get(id);
+                quantity += Number(booking.qty) || 0;
+                amount += Number(booking.price) || 0;
+            }
+            return `<section class="dispatch-board-lane" data-team="${esc(team.id)}">
+                <h3>${team.color ? `<span class="dispatch-team-dot" style="background-color:${team.color}"></span> ` : ''}
+                    ${esc(team.name)} <small>${orders.length}건 · ${quantity}대 · ${money(amount)}</small></h3>
+                <ol>${orders.map((id, index) => {
+                    const booking = byId.get(id);
+                    return `<li class="dispatch-board-order" data-id="${esc(id)}" draggable="true" tabindex="-1">
+                        <strong>${team.id ? `${index + 1}. ` : ''}${esc(id)}</strong>
+                        <small>${esc(booking.time)} · ${esc(booking.address)}</small>
+                        <div class="dispatch-board-actions">
+                            <select aria-label="${esc(id)} 이동할 팀">${dispatchTeamOptions(team.id)}</select>
+                            <button type="button" data-step="-1" aria-label="${esc(id)} 위로" ${!team.id || index === 0 ? 'disabled' : ''}>↑</button>
+                            <button type="button" data-step="1" aria-label="${esc(id)} 아래로" ${!team.id || index === orders.length - 1 ? 'disabled' : ''}>↓</button>
+                        </div>
+                    </li>`;
+                }).join('')}</ol>
+            </section>`;
+        }).join('');
+        if (focusId) [...board.querySelectorAll('[data-id]')].find(card => card.dataset.id === focusId)?.focus({preventScroll: true});
+    }
+
+    function moveOrder(id, teamId, beforeId) {
+        const target = lanes.get(teamId);
+        const source = [...lanes.values()].find(orders => orders.includes(id));
+        if (!source || !target || id === beforeId || (!teamId && source === target)) return;
+        const oldIndex = source.indexOf(id);
+        source.splice(oldIndex, 1);
+        const beforeIndex = target.indexOf(beforeId);
+        const newIndex = beforeIndex < 0 ? target.length : beforeIndex;
+        target.splice(newIndex, 0, id);
+        if (source === target && oldIndex === newIndex) return;
+        saveButton.disabled = [...lanes].every(([id, orders]) => orders.join() === originalLanes.get(id).join());
+        feedback.textContent = '';
+        const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const previous = new Map(animate ? [...board.querySelectorAll('[data-id]')].map(card =>
+            [card.dataset.id, card.getBoundingClientRect()]) : []);
+        renderBoard(id);
+        for (const card of board.querySelectorAll('[data-id]')) {
+            const origin = previous.get(card.dataset.id);
+            if (!origin) continue;
+            const next = card.getBoundingClientRect();
+            const x = origin.left - next.left;
+            const y = origin.top - next.top;
+            if (x || y) {
+                card.animate([{transform: `translate(${x}px, ${y}px)`}, {transform: 'none'}],
+                    {duration: 180, easing: 'ease-out'});
+            }
+        }
+    }
+
+    board.ondragstart = event => {
+        const card = event.target.closest('[data-id]');
+        if (!card) return;
+        draggedCard = card;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', card.dataset.id);
+    };
+    board.ondragend = clearDrag;
+    board.ondragleave = event => {
+        if (!board.contains(event.relatedTarget)) clearDropTarget();
+    };
+    board.ondragover = event => {
+        const target = dropPosition(event);
+        if (!target) {
+            clearDropTarget();
+            return;
+        }
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        draggedCard.classList.add('dispatch-board-dragging');
+        const {lane, card, after} = target;
+        const edge = after ? 'after' : 'before';
+        if (dropLane === lane && dropCard === card && card?.dataset.dropEdge === edge) return;
+        clearDropTarget();
+        dropLane = lane;
+        dropCard = card;
+        lane.classList.add('dispatch-board-drop-lane');
+        if (card && card !== draggedCard) card.dataset.dropEdge = edge;
+    };
+    board.ondrop = event => {
+        const target = dropPosition(event);
+        const id = draggedCard?.dataset.id;
+        clearDrag();
+        if (!target) return;
+        event.preventDefault();
+        const {lane, card, after} = target;
+        if (card?.dataset.id === id) return;
+        const beforeId = after ? card.nextElementSibling?.dataset.id : card?.dataset.id;
+        moveOrder(id, lane.dataset.team, beforeId);
+    };
+    board.onchange = event => {
+        const card = event.target.closest('[data-id]');
+        if (event.target.matches('select') && card) moveOrder(card.dataset.id, event.target.value);
+    };
+    board.onclick = event => {
+        const button = event.target.closest('[data-step]');
+        if (!button) return;
+        const card = button.closest('[data-id]');
+        const teamId = card.closest('[data-team]').dataset.team;
+        const orders = lanes.get(teamId);
+        const index = orders.indexOf(card.dataset.id);
+        const beforeId = orders[index + (button.dataset.step === '-1' ? -1 : 2)];
+        moveOrder(card.dataset.id, teamId, beforeId);
+    };
+
+    saveButton.onclick = () => {
+        const current = new Map(data.map(booking => [booking.id, booking]));
+        if (bookings.some(booking => current.get(booking.id) !== booking || !canAssign(booking) || booking.date !== date)) {
+            feedback.textContent = '예약이 변경되었습니다. 할당 화면을 다시 열어 주세요.';
+            return;
+        }
+        const assignments = [...lanes].flatMap(([teamId, orders]) => {
+            if (orders.join() === originalLanes.get(teamId).join()) return [];
+            return orders.flatMap((id, index) => {
+                const booking = byId.get(id);
+                if (!teamId && !storedDispatchTeam(booking)) return [];
+                return [{booking, teamId, sequence: teamId ? index + 1 : undefined}];
+            });
+        });
+        const error = saveTeamAssignments(assignments);
+        if (error) {
+            feedback.textContent = error;
+            return;
+        }
+        dialog.close();
+        renderDispatch();
+        document.getElementById('dispatch-feedback').textContent = '팀 배정과 방문 순서를 저장했습니다.';
+    };
+
+    document.getElementById('dispatch-board-date').textContent = `${date} · 예약 ${bookings.length}건`;
+    feedback.textContent = bookings.length ? '' : '배정 가능한 예약이 없습니다.';
+    saveButton.disabled = true;
+    renderBoard();
+    dialog.showModal();
 }
