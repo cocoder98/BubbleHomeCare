@@ -2,8 +2,11 @@
 
 Django가 `Project/templates/BubbleHomeCare.html`을 첫 화면으로 제공하며 고객 예약 접수·조회와 사진 첨부를 처리합니다. 개발과 실행은 `Project`에서 합니다.
 
-예약 테이블의 관계와 제약은 [예약 시스템 ERD](docs/booking-erd.md)에서 확인할 수 있습니다.
-팀 배정과 작업·결제·상담은 [전체 데이터베이스 ERD](docs/database-erd.md)에 정리되어 있습니다.
+## 데이터베이스 ERD
+
+[ERDCloud 다이어그램](https://www.erdcloud.com/d/WN8byJHx7ujWXREDS)에서 테이블과 관계를 확인할 수 있습니다. [MySQL SQL 내보내기](docs/schema/erdcloud-mysql.sql)에는 테이블 34개와 외래 키 47개가 포함되어 있습니다.
+
+SQL 파일은 스키마 참고용입니다. ERDCloud 내보내기에는 `UNIQUE`, `CHECK`, `UNSIGNED`, `AUTO_INCREMENT`가 빠져 있으므로 실제 DB 구축에는 Django 마이그레이션을 사용합니다.
 
 화면 템플릿은 `Project/templates` 안에서 고객(`customer`), 관리자(`admin`), 기사(`worker`)와 공통 요소(`shared`)로 나뉩니다. 화면을 표시하고 폼을 처리하는 JavaScript는 `scripts`에 있습니다.
 
