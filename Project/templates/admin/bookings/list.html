@@ -1,11 +1,12 @@
 <form class="dispatch-filters card" onchange="filterDispatch(this)" onsubmit="event.preventDefault(); filterDispatch(this)">
     <label>담당 팀
-        <select name="team">${dispatchTeamOptions(dispatchFilters.team, true)}</select>
+        <select name="team">${orderTeamOptions()}</select>
     </label>
     <label>방문 날짜
         <input type="date" name="date" required value="${esc(dispatchFilters.date)}">
     </label>
     <button type="button" onclick="resetDispatchFilters(this.form)">초기화</button>
+    <button type="button" onclick="loadOrders()">새로고침</button>
 </form>
 <div class="dispatch-layout">
     <section class="card">
@@ -29,32 +30,25 @@
             <h2>예약 정보</h2>
             <span id="dispatch-count" class="muted" aria-live="polite"></span>
         </div>
-        <form class="dispatch-bulk" onsubmit="event.preventDefault(); saveBulkDispatch(this)">
-            <span id="dispatch-selection-count" aria-live="polite">0건 선택</span>
-            <select name="team" aria-label="일괄 담당 팀">
-                <option value="choose" disabled selected>담당 팀 선택</option>
-                ${dispatchTeamOptions('choose')}
-            </select>
-            <button id="dispatch-bulk-save" class="primary" type="submit" disabled>일괄 배정</button>
-        </form>
-        <form class="dispatch-bulk dispatch-route-form" onsubmit="event.preventDefault(); requestDispatchOptimization(this)">
-            <fieldset class="dispatch-team-options">
-                <legend>배정 팀</legend>
-                ${dispatchTeams.map(team => `<label>
-                    <input name="teams" type="checkbox" value="${esc(team.id)}" checked>
-                    <span class="dispatch-team-dot" style="background-color:${team.color}"></span> ${esc(team.name)}
-                </label>`).join('')}
-            </fieldset>
-            <button type="button" onclick="openDispatchBoard()">팀 단위 할당</button>
-            <button id="dispatch-optimize" type="submit" disabled>최적 경로 계산</button>
-        </form>
-        <div id="dispatch-rows"></div>
+        <div id="dispatch-controls"></div>
         <p id="dispatch-feedback" role="status"></p>
+        <div id="dispatch-rows"></div>
         <dialog id="dispatch-board" aria-labelledby="dispatch-board-title">
             <h2 id="dispatch-board-title">팀 단위 할당</h2>
             <p id="dispatch-board-date"></p>
             <p class="muted">주문을 다른 팀으로 끌어 옮기거나, 같은 팀 안에서 위아래로 이동해 방문 순서를 바꿀 수 있습니다.</p>
-            <div id="dispatch-board-lanes"></div>
+            <div class="dispatch-board-toolbar">
+                <button id="dispatch-board-optimize" type="button" disabled>최적 경로 계산</button>
+                <small class="muted">선택한 팀의 방문지 간 직선거리로 계산합니다. 저장 전에 확정 방문 시각을 확인해 주세요.</small>
+            </div>
+            <div class="dispatch-board-layout">
+                <section class="dispatch-board-map-panel" aria-labelledby="dispatch-board-map-title">
+                    <h3 id="dispatch-board-map-title">방문 지도</h3>
+                    <iframe id="dispatch-board-map" data-src="{% url 'dispatch_map' %}" title="팀 단위 할당 방문 지도"></iframe>
+                    <p id="dispatch-board-map-status" class="muted" role="status"></p>
+                </section>
+                <div id="dispatch-board-lanes"></div>
+            </div>
             <p id="dispatch-board-feedback" role="status"></p>
             <form method="dialog">
                 <button type="submit">닫기</button>
@@ -68,6 +62,11 @@
                 <button type="submit">닫기</button>
                 <button id="dispatch-plan-apply" class="primary" type="button" disabled>최적 경로 적용</button>
             </form>
+        </dialog>
+        <dialog id="order-details" aria-labelledby="order-details-title">
+            <h2 id="order-details-title">예약 상세</h2>
+            <div id="order-details-content"></div>
+            <form method="dialog"><button autofocus>닫기</button></form>
         </dialog>
     </section>
 </div>

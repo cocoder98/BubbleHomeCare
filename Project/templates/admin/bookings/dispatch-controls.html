@@ -1,0 +1,19 @@
+        <form class="dispatch-bulk" onsubmit="event.preventDefault(); saveBulkDispatch(this)">
+            <span id="dispatch-selection-count" aria-live="polite">0건 선택</span>
+            <select name="team" aria-label="일괄 담당 팀">
+                <option value="choose" disabled selected>담당 팀 선택</option>
+                ${dispatchWriteTeamOptions('choose')}
+            </select>
+            <button id="dispatch-bulk-save" class="primary" type="submit" disabled>일괄 배정</button>
+        </form>
+        <form class="dispatch-bulk dispatch-route-form" onsubmit="event.preventDefault(); requestDispatchOptimization(this)">
+            <fieldset class="dispatch-team-options">
+                <legend>배정 팀</legend>
+                ${orderHistory.teams.filter(team => team.active).map(team => `<label>
+                    <input name="teams" type="checkbox" value="${esc(team.id)}" checked>
+                    <span class="dispatch-team-dot" style="background-color:${team.color}"></span> ${esc(team.name)}
+                </label>`).join('')}
+            </fieldset>
+            <button type="button" onclick="openDispatchBoard()" ${orderHistory.bookings.length ? '' : 'disabled'}>팀 단위 할당</button>
+            <button id="dispatch-optimize" type="submit" disabled>최적 경로 계산</button>
+        </form>

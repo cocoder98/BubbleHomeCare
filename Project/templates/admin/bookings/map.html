@@ -40,7 +40,7 @@
             if (pin) visitsById.get(pin.dataset.visit)?.focusRow();
         }, true);
 
-        window.showDispatchReservations = function(visits) {
+        window.showDispatchReservations = function(visits, recenter = true) {
             markers.forEach(marker => marker.setMap(null));
             visitsById = new Map(visits.map(visit => [visit.id, visit]));
             const bounds = new Tmapv2.LatLngBounds();
@@ -62,13 +62,17 @@
                 });
             });
 
+            if (!recenter) return;
             if (markers.length > 1) {
                 map.fitBounds(bounds);
                 if (map.getZoom() > 14) map.setZoom(14);
-            } else {
-                map.setCenter(markers[0]?.getPosition() || defaultCenter);
-                map.setZoom(markers.length ? 14 : 11);
+                const [latitude, longitude] = visits.reduce(([lat, lng], {coordinates}) =>
+                    [lat + coordinates[0], lng + coordinates[1]], [0, 0]);
+                map.setCenter(new Tmapv2.LatLng(latitude / visits.length, longitude / visits.length));
+                return;
             }
+            map.setCenter(markers[0]?.getPosition() || defaultCenter);
+            map.setZoom(markers.length ? 14 : 11);
         };
     }
 </script>

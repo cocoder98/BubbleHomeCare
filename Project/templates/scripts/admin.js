@@ -3,7 +3,7 @@ function admin() {
     switch (page) {
         case '대시보드':
             return `{% include "admin/dashboard.html" %}`;
-        case '주문 내역':
+        case '작업 할당':
             return `{% include "admin/bookings/list.html" %}`;
         case '상담 관리':
             return card('상담 등록', `{% include "admin/support/consultations.html" %}`);
@@ -47,7 +47,10 @@ const dispatchTeams = [
     {id: 'B', name: 'B팀', color: '#047857'},
     {id: 'C', name: 'C팀', color: '#7e22ce'},
 ];
-let dispatchPreviewByBooking = new Map();
+const orderHistory = {teams: [], bookings: [], reservedStops: {}, controller: null, date: null, canDispatch: false, saving: false};
+const dispatchSelection = new Set();
+const dispatchPreviewByBooking = new Map();
+
 function dispatchToday() {
     return new Intl.DateTimeFormat('sv-SE', {
         timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -55,11 +58,6 @@ function dispatchToday() {
 }
 
 const dispatchFilters = {team: 'all', date: dispatchToday()};
-const dispatchSelection = new Set();
-const demoVisitLocations = {
-    '파주시 예시로 10': [37.7599, 126.7800],
-    '고양시 예시로 20': [37.6584, 126.8320],
-};
 
 function canAssign(booking) {
     return ['예약 확정', '배정 완료'].includes(booking?.status);
@@ -109,10 +107,7 @@ function openAdminBooking(id, trigger) {
     dialog.addEventListener('close', () => {
         dialog.remove();
         if (role !== 'admin' || page !== sourcePage) return;
-        if (dialog.dataset.changed) {
-            if (page === '주문 내역') renderDispatch();
-            else render();
-        }
+        if (dialog.dataset.changed) render();
         const activeButton = trigger?.isConnected ? trigger : [...document.querySelectorAll('button[data-booking]')]
             .find(button => button.dataset.booking === id);
         (activeButton || document.querySelector('.dispatch-filters select'))?.focus();
@@ -153,20 +148,69 @@ function showAdminBookingFeedback(message) {
     document.getElementById('admin-booking-feedback').textContent = message;
 }
 
+function orderTeamOptions() {
+    const options = [{id: 'all', name: '전체'}, {id: '', name: '미배정'}, ...orderHistory.teams];
+    return options.map(({id, name}) =>
+        `<option value="${esc(id)}" ${id === dispatchFilters.team ? 'selected' : ''}>${esc(name)}</option>`).join('');
+}
+
 function dispatchRows() {
-    return data.filter(booking =>
-        canAssign(booking) && (dispatchFilters.team === 'all' || (storedDispatchTeam(booking)?.id ?? '') === dispatchFilters.team)
-        && booking.date === dispatchFilters.date
-    ).sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+    return orderHistory.bookings.filter(booking =>
+        dispatchFilters.team === 'all' || booking.assignedTeamId === dispatchFilters.team);
+}
+
+async function loadOrders(successMessage = '') {
+    orderHistory.controller?.abort();
+    const controller = new AbortController();
+    orderHistory.controller = controller;
+    const feedback = document.getElementById('dispatch-feedback');
+    const date = dispatchFilters.date;
+    const refreshingSavedAssignments = Boolean(successMessage) && orderHistory.date === date;
+    feedback.textContent = '작업 할당 정보를 불러오는 중입니다.';
+    if (!refreshingSavedAssignments) {
+        orderHistory.bookings = [];
+        orderHistory.date = null;
+        orderHistory.canDispatch = false;
+        dispatchSelection.clear();
+        dispatchPreviewByBooking.clear();
+        renderDispatchControls();
+        renderDispatch();
+    }
+    try {
+        const query = new URLSearchParams({date});
+        const response = await fetch(`{% url 'admin_orders' %}?${query}`, {
+            signal: controller.signal, cache: 'no-store',
+        });
+        const payload = await response.json();
+        if (controller.signal.aborted || !feedback.isConnected) return;
+        if (!response.ok) throw new Error(payload.message);
+        dispatchSelection.clear();
+        dispatchPreviewByBooking.clear();
+        orderHistory.bookings = payload.orders;
+        orderHistory.teams = payload.teams;
+        orderHistory.reservedStops = payload.reservedStops;
+        orderHistory.date = date;
+        orderHistory.canDispatch = payload.canDispatch;
+        if (dispatchFilters.team && !orderHistory.teams.some(team => team.id === dispatchFilters.team)) {
+            dispatchFilters.team = 'all';
+        }
+        document.querySelector('.dispatch-filters select').innerHTML = orderTeamOptions();
+        feedback.textContent = successMessage;
+        renderDispatchControls();
+        renderDispatch();
+    } catch (error) {
+        if (controller.signal.aborted || !feedback.isConnected) return;
+        feedback.textContent = [successMessage, error.message || '작업 할당 정보를 불러오지 못했습니다.'].filter(Boolean).join(' ');
+    }
 }
 
 function filterDispatch(form) {
+    dispatchSelection.clear();
     dispatchFilters.team = form.elements.team.value;
     dispatchFilters.date = form.elements.date.value || dispatchToday();
     form.elements.date.value = dispatchFilters.date;
-    dispatchSelection.clear();
-    document.getElementById('dispatch-feedback').textContent = '';
-    renderDispatch();
+    if (orderHistory.date === dispatchFilters.date) renderDispatch();
+    else loadOrders();
 }
 
 function resetDispatchFilters(form) {
@@ -175,175 +219,75 @@ function resetDispatchFilters(form) {
     filterDispatch(form);
 }
 
-function dispatchAssignment(booking) {
-    return `<form class="dispatch-assignment" data-booking="${esc(booking.id)}"
-        onsubmit="event.preventDefault(); saveDispatchAssignment(this)">
-        <select name="team" aria-label="${esc(booking.id)} 담당 팀">
-            ${dispatchTeamOptions(storedDispatchTeam(booking)?.id ?? '')}
-        </select>
-        <button class="primary" type="submit">저장</button>
-    </form>`;
+function orderTeam(booking) {
+    return orderHistory.teams.find(team => team.id === booking.assignedTeamId);
 }
 
-function saveDispatchAssignment(form) {
-    const id = form.dataset.booking;
-    const booking = data.find(entry => entry.id === id);
-    const teamId = form.elements.team.value;
-    const error = saveTeamAssignments([{booking, teamId}]);
-    const feedback = document.getElementById('dispatch-feedback');
-    if (error) {
-        feedback.textContent = error;
-        return;
+function orderAssignee(booking) {
+    return orderTeam(booking)?.name ?? booking.assignedTechnician ?? '미배정';
+}
+
+function orderDisplayStops(preview = new Map()) {
+    const teams = new Map();
+    const stops = new Map();
+    for (const booking of orderHistory.bookings) {
+        const planned = preview.get(booking.id);
+        const team = planned?.team.id ?? booking.assignedTeamId;
+        const sequence = planned?.sequence ?? booking.sequence;
+        if (sequence == null) continue;
+        if (!team) {
+            stops.set(booking.id, sequence);
+            continue;
+        }
+        if (!teams.has(team)) teams.set(team, []);
+        teams.get(team).push({id: booking.id, sequence});
     }
-    const row = renderDispatch().find(entry => entry.dataset.booking === id);
-    (row || document.querySelector('.dispatch-filters select')).focus();
-    feedback.textContent = `${id} 담당 팀 · ${dispatchTeams.find(team => team.id === teamId)?.name ?? '미배정'}`;
+    for (const orders of teams.values()) {
+        orders.sort((a, b) => a.sequence - b.sequence)
+            .forEach(({id}, index) => stops.set(id, index + 1));
+    }
+    return stops;
+}
+
+function openOrderDetails(id, trigger) {
+    const booking = orderHistory.bookings.find(entry => entry.id === id);
+    if (!booking) return;
+    const stop = orderDisplayStops().get(id);
+    const dialog = document.getElementById('order-details');
+    document.getElementById('order-details-content').innerHTML = `
+        <p>${esc(booking.id)} · ${esc(booking.status)}</p>
+        <p>${esc(booking.name)} · ${esc(booking.phone)}</p>
+        <p>${esc(booking.address)} · ${esc(booking.date)} ${esc(booking.time)}</p>
+        <p>${esc(orderAssignee(booking))}${stop ? ` · 방문 ${esc(stop)}번` : ''}</p>
+        <p>견적 ${booking.price === null ? '미확정' : money(booking.price)} · ${esc(booking.pay)}</p>
+        <p>작업 대상 ${booking.qty}대</p>
+        <ul>${booking.items.map(item => `<li>${esc(item.label)}${item.model ? ` · ${esc(item.model)}` : ''}</li>`).join('')}</ul>
+        ${booking.note ? `<p>${esc(booking.note)}</p>` : ''}`;
+    dialog.addEventListener('close', () => trigger.focus(), {once: true});
+    dialog.showModal();
 }
 
 function renderDispatch() {
     const bookings = dispatchRows();
-    document.getElementById('dispatch-count').textContent = `${bookings.length}건`;
+    const stops = orderDisplayStops();
+    document.getElementById('dispatch-count').textContent = orderHistory.date ? `${bookings.length}건` : '';
     const list = document.getElementById('dispatch-rows');
     list.innerHTML = bookings.length ? `<div class="scroll" tabindex="0" aria-label="예약 정보 표">
         <table>
-            <thead><tr><th scope="col"><input id="dispatch-select-all" type="checkbox" aria-label="배정 가능한 예약 전체 선택" onchange="selectAllDispatch(this.checked)"></th><th scope="col">예약</th><th scope="col">방문 일정</th><th scope="col">상태</th><th scope="col">담당 팀</th></tr></thead>
-            <tbody>${bookings.map(booking => `<tr data-booking="${esc(booking.id)}" tabindex="-1">
-                <td><input type="checkbox" aria-label="${esc(booking.id)} 선택" data-booking="${esc(booking.id)}" onchange="selectDispatchBooking(this)" ${canAssign(booking) ? '' : 'disabled'}></td>
-                <td><button type="button" data-booking="${esc(booking.id)}" onclick="openJob(this.dataset.booking,this)">${esc(booking.id)}</button>
-                    <small>${esc(booking.name)} · ${esc(booking.type)}</small>
+            <thead><tr>${orderHistory.canDispatch ? '<th scope="col"><input id="dispatch-select-all" type="checkbox" aria-label="조회된 예약 전체 선택" onchange="selectAllDispatch(this.checked)"></th>' : ''}<th scope="col">예약</th><th scope="col">방문 일정</th><th scope="col">상태</th><th scope="col">담당</th></tr></thead>
+            <tbody>${bookings.map(booking => `<tr tabindex="-1">
+                ${orderHistory.canDispatch ? `<td><input type="checkbox" aria-label="${esc(booking.id)} 선택" data-booking="${esc(booking.id)}" onchange="selectDispatchBooking(this)"></td>` : ''}
+                <td><button type="button" data-booking="${esc(booking.id)}" onclick="openOrderDetails(this.dataset.booking,this)">${esc(booking.id)}</button>
+                    <small>${esc(booking.name)} · ${esc(booking.type)} ${booking.qty}대</small>
                     <small>${esc(booking.address)}</small></td>
                 <td>${esc(booking.date)}<small>${esc(booking.time)}</small></td>
                 <td><span class="tag">${esc(booking.status)}</span></td>
-                <td>${dispatchAssignment(booking)}
-                    ${dispatchVisitSequence(booking) ? `<small>방문 ${esc(dispatchVisitSequence(booking))}번</small>` : ''}</td>
+                <td>${esc(orderAssignee(booking))}
+                    ${stops.has(booking.id) ? `<small>방문 ${esc(stops.get(booking.id))}번</small>` : ''}</td>
             </tr>`).join('')}</tbody>
-        </table></div>` : '<p class="muted">검색 조건에 맞는 예약이 없습니다.</p>';
-    const rows = [...list.querySelectorAll('tbody tr')];
-    updateDispatchSelection();
-    refreshDispatchMap(bookings, rows);
-    return rows;
-}
-
-function dispatchCheckboxes() {
-    return [...document.querySelectorAll('#dispatch-rows tbody input[type="checkbox"]:enabled')];
-}
-
-function updateDispatchSelection() {
-    const checkboxes = dispatchCheckboxes();
-    const visibleIds = new Set(checkboxes.map(input => input.dataset.booking));
-    for (const id of dispatchSelection) {
-        if (!visibleIds.has(id)) dispatchSelection.delete(id);
-    }
-    for (const input of checkboxes) input.checked = dispatchSelection.has(input.dataset.booking);
-    const all = document.getElementById('dispatch-select-all');
-    if (all) {
-        all.disabled = checkboxes.length === 0;
-        all.checked = checkboxes.length > 0 && dispatchSelection.size === checkboxes.length;
-        all.indeterminate = dispatchSelection.size > 0 && !all.checked;
-    }
-    document.getElementById('dispatch-selection-count').textContent = `${dispatchSelection.size}건 선택`;
-    document.getElementById('dispatch-bulk-save').disabled = dispatchSelection.size === 0;
-    document.getElementById('dispatch-optimize').disabled = dispatchSelection.size === 0;
-}
-
-function selectDispatchBooking(input) {
-    if (input.checked) dispatchSelection.add(input.dataset.booking);
-    else dispatchSelection.delete(input.dataset.booking);
-    updateDispatchSelection();
-}
-
-function selectAllDispatch(checked) {
-    dispatchSelection.clear();
-    if (checked) for (const input of dispatchCheckboxes()) dispatchSelection.add(input.dataset.booking);
-    updateDispatchSelection();
-}
-
-function saveBulkDispatch(form) {
-    const teamId = form.elements.team.value;
-    const assignments = dispatchRows().filter(booking => dispatchSelection.has(booking.id))
-        .map(booking => ({booking, teamId}));
-    const error = saveTeamAssignments(assignments);
-    if (!error) {
-        dispatchSelection.clear();
-        renderDispatch();
-    }
-    document.getElementById('dispatch-feedback').textContent = error || `${assignments.length}건 · ${dispatchTeams.find(team => team.id === teamId)?.name ?? '미배정'}`;
-}
-
-function requestDispatchOptimization(form) {
-    const feedback = document.getElementById('dispatch-feedback');
-    const selected = dispatchRows().filter(booking => dispatchSelection.has(booking.id));
-    if (!selected.length) return;
-    const teamIds = new FormData(form).getAll('teams');
-    const teams = dispatchTeams.filter(team => teamIds.includes(team.id));
-    if (!teams.length || teams.length > selected.length) {
-        feedback.textContent = '배정 팀을 선택해 주세요. 팀 수는 선택한 예약 건수 이하여야 합니다.';
-        return;
-    }
-    const snapshot = selected.map(booking => ({...booking}));
-    try {
-        const plan = planDispatchByDistance(selected, teams.length);
-        dispatchPreviewByBooking = new Map(plan.routes.flatMap((route, index) =>
-            route.reservations.map((id, position) => [id, {team: teams[index], sequence: position + 1}])));
-        feedback.textContent = `${selected.length}건을 ${teams.length}개 팀으로 분류했습니다.`;
-        refreshDispatchMap();
-        showDispatchPlan(plan, snapshot, teams);
-    } catch (error) {
-        feedback.textContent = error.message;
-    }
-}
-
-function showDispatchPlan(plan, snapshot, teams) {
-    const dialog = document.getElementById('dispatch-plan');
-    const results = document.getElementById('dispatch-plan-results');
-    dialog.addEventListener('close', () => {
-        dispatchPreviewByBooking.clear();
-        refreshDispatchMap();
-    }, {once: true});
-    const apply = document.getElementById('dispatch-plan-apply');
-    const groups = plan.routes.map((route, index) => {
-        const team = teams[index];
-        const distance = ` · 약 ${route.distanceKm.toFixed(1)} km`;
-        return `<section>
-            <h3><span class="dispatch-team-dot" style="background-color:${team.color}"></span> ${esc(team.name)} · ${route.reservations.length}건${distance}</h3>
-            <ol>${route.reservations.map(id => {
-                const booking = snapshot.find(entry => entry.id === id);
-                return `<li>${esc(booking.date)} ${esc(booking.time)} · ${esc(booking.address)} · ${esc(id)}</li>`;
-            }).join('')}</ol>
-        </section>`;
-    });
-    results.innerHTML = `<p>${teams.length}개 팀 · 총 직선거리 약 ${plan.totalDistanceKm.toFixed(1)} km</p>
-        ${groups.join('')}<p id="dispatch-plan-feedback" role="status"></p>`;
-    apply.disabled = false;
-    apply.onclick = () => {
-        const feedback = document.getElementById('dispatch-feedback');
-        const currentBookings = dispatchRows().filter(booking => dispatchSelection.has(booking.id));
-        if (currentBookings.length !== snapshot.length || snapshot.some(previous => !currentBookings.some(booking =>
-            booking.id === previous.id && storedDispatchTeam(booking)?.id === storedDispatchTeam(previous)?.id && booking.status === previous.status
-            && booking.date === previous.date && booking.time === previous.time))) {
-            dialog.close();
-            feedback.textContent = '예약이나 선택이 변경되었습니다. 최적 경로를 다시 계산해 주세요.';
-            return;
-        }
-        try {
-            const savedPlan = planDispatchByDistance(currentBookings, teams.length);
-            const byId = new Map(currentBookings.map(booking => [booking.id, booking]));
-            const assignments = savedPlan.routes.flatMap((route, index) =>
-                route.reservations.map((id, position) => ({
-                    booking: byId.get(id), teamId: teams[index].id, sequence: position + 1,
-                })));
-            const error = saveTeamAssignments(assignments);
-            if (error) throw new Error(error);
-            dispatchPreviewByBooking.clear();
-            dispatchSelection.clear();
-            dialog.close();
-            renderDispatch();
-            feedback.textContent = `담당 팀 및 최적 경로 ${assignments.length}건 적용`;
-        } catch (error) {
-            document.getElementById('dispatch-plan-feedback').textContent = error.message;
-        }
-    };
-    dialog.showModal();
+        </table></div>` : orderHistory.date ? '<p class="muted">검색 조건에 맞는 예약이 없습니다.</p>' : '';
+    if (orderHistory.canDispatch) updateDispatchSelection();
+    refreshDispatchMap(bookings, [...list.querySelectorAll('tbody tr')]);
 }
 
 function storedDispatchTeam(booking) {
@@ -351,19 +295,8 @@ function storedDispatchTeam(booking) {
     return dispatchTeams.find(team => team.id === teamId);
 }
 
-function dispatchVisitSequence(booking) {
-    const route = booking.dispatchRoute;
-    return route && route.date === booking.date && route.time === booking.time
-        ? route.sequence : undefined;
-}
-
-function dispatchCoordinates(booking) {
-    return booking.coordinates ?? (Object.hasOwn(demoVisitLocations, booking.address)
-        ? demoVisitLocations[booking.address] : null);
-}
-
 function renderDispatchTeamTotals(entries) {
-    const totals = new Map([...dispatchTeams, {id: '', name: '미배정'}].map(team =>
+    const totals = new Map([...orderHistory.teams, {id: '', name: '팀 미배정'}].map(team =>
         [team.id, {team, bookings: 0, quantity: 0, amount: 0}]));
     for (const {booking, team} of entries) {
         const row = totals.get(team?.id ?? '');
@@ -383,11 +316,10 @@ function refreshDispatchMap(bookings = dispatchRows(), rows = [...document.query
     const message = document.getElementById('dispatch-map-message');
     if (!frame) return;
 
+    const stops = orderDisplayStops(dispatchPreviewByBooking);
     const entries = bookings.map(booking => {
         const preview = dispatchPreviewByBooking.get(booking.id);
-        const team = preview?.team ?? storedDispatchTeam(booking);
-        const sequence = team ? (preview?.sequence ?? dispatchVisitSequence(booking)) : undefined;
-        return {booking, team, sequence};
+        return {booking, team: preview?.team ?? orderTeam(booking), sequence: stops.get(booking.id)};
     });
     renderDispatchTeamTotals(entries);
 
@@ -400,7 +332,7 @@ function refreshDispatchMap(bookings = dispatchRows(), rows = [...document.query
 
     const visibleTeams = new Set();
     const visits = entries.flatMap(({booking, team, sequence}, index) => {
-        const coordinates = dispatchCoordinates(booking);
+        const coordinates = booking.coordinates;
         if (!coordinates) return [];
         if (team) visibleTeams.add(team);
         return [{
@@ -414,21 +346,204 @@ function refreshDispatchMap(bookings = dispatchRows(), rows = [...document.query
         }];
     });
     mapPage.showDispatchReservations(visits);
-    document.getElementById('dispatch-map-legend').innerHTML = dispatchTeams.filter(team => visibleTeams.has(team))
+    document.getElementById('dispatch-map-legend').innerHTML = orderHistory.teams.filter(team => visibleTeams.has(team))
         .map(team => `<span><i class="dispatch-team-dot" style="background-color:${team.color}"></i> ${esc(team.name)}</span>`).join('');
     message.textContent = `지도 ${visits.length}건 / 조회 ${bookings.length}건 · 숫자는 팀별 방문 순서 · –는 순서 없음`;
 }
 
+function dispatchWriteTeamOptions(selected) {
+    const teams = [{id: '', name: '미배정', active: true}, ...orderHistory.teams];
+    return teams.filter(team => team.active || team.id === selected).map(team =>
+        `<option value="${esc(team.id)}" ${team.id === selected ? 'selected' : ''} ${team.active ? '' : 'disabled'}>${esc(team.name)}</option>`
+    ).join('');
+}
+
+function renderDispatchControls() {
+    document.getElementById('dispatch-controls').innerHTML = orderHistory.canDispatch
+        ? `{% include "admin/bookings/dispatch-controls.html" %}` : '';
+}
+
+function updateDispatchSelection() {
+    const checkboxes = [...document.querySelectorAll('#dispatch-rows input[data-booking]')];
+    for (const input of checkboxes) input.checked = dispatchSelection.has(input.dataset.booking);
+    const all = document.getElementById('dispatch-select-all');
+    if (all) {
+        all.checked = dispatchSelection.size === checkboxes.length;
+        all.indeterminate = dispatchSelection.size > 0 && !all.checked;
+    }
+    document.getElementById('dispatch-selection-count').textContent = `${dispatchSelection.size}건 선택`;
+    document.getElementById('dispatch-bulk-save').disabled = !dispatchSelection.size || orderHistory.saving;
+    document.getElementById('dispatch-optimize').disabled = !dispatchSelection.size || orderHistory.saving;
+}
+
+function selectDispatchBooking(input) {
+    if (input.checked) dispatchSelection.add(input.dataset.booking);
+    else dispatchSelection.delete(input.dataset.booking);
+    updateDispatchSelection();
+}
+
+function selectAllDispatch(checked) {
+    dispatchSelection.clear();
+    if (checked) dispatchRows().forEach(booking => dispatchSelection.add(booking.id));
+    updateDispatchSelection();
+}
+
+async function saveOrderDispatch(assignments, feedback, successMessage) {
+    if (!orderHistory.canDispatch || orderHistory.saving || !assignments.length) return false;
+    const pageFeedback = document.getElementById('dispatch-feedback');
+    const csrfToken = document.cookie.split('; ').find(cookie => cookie.startsWith('csrftoken='))?.slice('csrftoken='.length);
+    if (!csrfToken) {
+        feedback.textContent = '페이지를 새로고침한 뒤 배정을 다시 저장해 주세요.';
+        return false;
+    }
+    orderHistory.saving = true;
+    updateDispatchSelection();
+    feedback.textContent = '배정을 저장하는 중입니다.';
+    try {
+        const response = await fetch("{% url 'save_order_dispatch' %}", {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
+            body: JSON.stringify({
+                date: assignments[0].booking.date,
+                assignments: assignments.map(({booking, teamId, sequence}) => ({
+                    receipt: booking.id, team: teamId, sequence: sequence ?? null,
+                    previousTeam: booking.assignedTeamId, previousSequence: booking.sequence,
+                })),
+            }),
+        });
+        if (!response.ok) {
+            const payload = await response.json().catch(() => ({}));
+            throw new Error(payload.message || '배정을 저장하지 못했습니다. 페이지를 다시 열어 주세요.');
+        }
+        if (pageFeedback.isConnected) await loadOrders(successMessage);
+        return true;
+    } catch (error) {
+        (feedback.isConnected ? feedback : pageFeedback).textContent = error.message;
+        return false;
+    } finally {
+        orderHistory.saving = false;
+        if (document.getElementById('dispatch-bulk-save')) updateDispatchSelection();
+    }
+}
+
+function saveBulkDispatch(form) {
+    const teamId = form.elements.team.value;
+    const feedback = document.getElementById('dispatch-feedback');
+    if (teamId === 'choose') {
+        feedback.textContent = '담당 팀을 선택해 주세요.';
+        return;
+    }
+    saveBulkTeam(dispatchRows().filter(booking => dispatchSelection.has(booking.id)), teamId, feedback);
+}
+
+function saveBulkTeam(bookings, teamId, feedback) {
+    const assignments = bookings.map(booking => ({booking, teamId}));
+    saveOrderDispatch(assignments, feedback, `${assignments.length}건의 일괄 배정을 저장했습니다.`);
+}
+
+function availableDispatchStops(teamId, count, additionalStops = []) {
+    const occupied = new Set([...(orderHistory.reservedStops[teamId] ?? []), ...additionalStops]);
+    const stops = [];
+    for (let sequence = 1; stops.length < count; sequence++) {
+        if (!occupied.has(sequence)) stops.push(sequence);
+    }
+    return stops;
+}
+
+function requestDispatchOptimization(form) {
+    const feedback = document.getElementById('dispatch-feedback');
+    const selected = dispatchRows().filter(booking => dispatchSelection.has(booking.id));
+    if (!selected.length || orderHistory.saving) return;
+    const teamIds = new FormData(form).getAll('teams');
+    const teams = orderHistory.teams.filter(team => team.active && teamIds.includes(team.id));
+    if (!teams.length || teams.length > selected.length) {
+        feedback.textContent = '배정 팀을 선택해 주세요. 팀 수는 선택한 예약 건수 이하여야 합니다.';
+        return;
+    }
+    if (teams.length === 1) {
+        saveBulkTeam(selected, teams[0].id, feedback);
+        return;
+    }
+    try {
+        const plan = planDispatchByDistance(selected, teams.length);
+        const byId = new Map(selected.map(booking => [booking.id, booking]));
+        const groups = plan.routes.map((route, index) => {
+            const team = teams[index];
+            const occupied = orderHistory.bookings.filter(booking =>
+                booking.assignedTeamId === team.id && !byId.has(booking.id)).map(booking => booking.sequence);
+            const stops = availableDispatchStops(team.id, route.reservations.length, occupied);
+            const assignments = route.reservations.map((id, index) =>
+                ({booking: byId.get(id), teamId: team.id, sequence: stops[index]}));
+            return {team, distance: route.distanceKm, assignments};
+        });
+        for (const {team, assignments} of groups) {
+            for (const {booking, sequence} of assignments) dispatchPreviewByBooking.set(booking.id, {team, sequence});
+        }
+        feedback.textContent = `${selected.length}건을 ${teams.length}개 팀으로 분류했습니다.`;
+        showDispatchPlan(plan, groups);
+    } catch (error) {
+        feedback.textContent = error.message;
+    }
+}
+
+function showDispatchPlan(plan, groups) {
+    const dialog = document.getElementById('dispatch-plan');
+    const assignments = groups.flatMap(group => group.assignments);
+    refreshDispatchMap();
+    dialog.addEventListener('close', () => {
+        if (!dispatchPreviewByBooking.size) return;
+        dispatchPreviewByBooking.clear();
+        refreshDispatchMap();
+    }, {once: true});
+    const stops = orderDisplayStops(dispatchPreviewByBooking);
+    let hasOverlap = false;
+    const results = groups.map(({team, distance, assignments}) => {
+        const timeCounts = new Map();
+        for (const {booking} of assignments) {
+            timeCounts.set(booking.time, (timeCounts.get(booking.time) ?? 0) + 1);
+        }
+        const overlaps = [...timeCounts.values()].some(count => count > 1);
+        hasOverlap ||= overlaps;
+        return `<section>
+        <h3><span class="dispatch-team-dot" style="background-color:${team.color}"></span>
+            ${esc(team.name)} · ${assignments.length}건 · 약 ${distance.toFixed(1)} km</h3>
+        <ol>${assignments.map(({booking}) => `<li value="${stops.get(booking.id)}">
+            ${esc(booking.date)} ${esc(booking.time)} · ${esc(booking.address)} · ${esc(booking.id)}
+            ${timeCounts.get(booking.time) > 1 ? '<strong> · 시간 중복</strong>' : ''}</li>`).join('')}</ol>
+    </section>`;
+    }).join('');
+    document.getElementById('dispatch-plan-results').innerHTML =
+        `<p>${groups.length}개 팀 · 총 직선거리 약 ${plan.totalDistanceKm.toFixed(1)} km</p>
+        ${hasOverlap ? '<p role="status">같은 팀에 방문 시간이 겹치는 예약이 있습니다. 적용 전에 확인해 주세요.</p>' : ''}
+        ${results}<p id="dispatch-plan-feedback" role="status"></p>`;
+    const apply = document.getElementById('dispatch-plan-apply');
+    apply.disabled = false;
+    apply.onclick = async () => {
+        apply.disabled = true;
+        const feedback = document.getElementById('dispatch-plan-feedback');
+        const saved = await saveOrderDispatch(assignments, feedback, `최적 경로 배정 ${assignments.length}건을 저장했습니다.`);
+        if (saved && dialog.open) dialog.close();
+        if (!saved) apply.disabled = false;
+    };
+    dialog.showModal();
+}
+
 function openDispatchBoard() {
     const date = dispatchFilters.date;
-    const bookings = data.filter(booking => canAssign(booking) && booking.date === date);
+    if (!orderHistory.canDispatch || orderHistory.saving || !orderHistory.bookings.length) return;
+    const bookings = [...orderHistory.bookings];
     const byId = new Map(bookings.map(booking => [booking.id, booking]));
-    const teams = [{id: '', name: '미배정'}, ...dispatchTeams];
+    const teams = [{id: '', name: '미배정', active: true}, ...orderHistory.teams];
+    const teamById = new Map(teams.map(team => [team.id, team]));
     const lanes = new Map(teams.map(team => [team.id, []]));
     const dialog = document.getElementById('dispatch-board');
     const board = document.getElementById('dispatch-board-lanes');
+    const mapFrame = document.getElementById('dispatch-board-map');
+    const mapStatus = document.getElementById('dispatch-board-map-status');
     const feedback = document.getElementById('dispatch-board-feedback');
     const saveButton = document.getElementById('dispatch-board-save');
+    const optimizeButton = document.getElementById('dispatch-board-optimize');
+    const selectedTeams = new Set();
     let draggedCard;
     let dropLane;
     let dropCard;
@@ -449,17 +564,51 @@ function openDispatchBoard() {
     function dropPosition(event) {
         if (!draggedCard) return;
         const lane = event.target.closest('[data-team]');
-        if (!lane || (!lane.dataset.team && lane.contains(draggedCard))) return;
+        if (!lane || !teamById.get(lane.dataset.team)?.active || (!lane.dataset.team && lane.contains(draggedCard))) return;
         const card = event.target.closest('[data-id]');
         const rect = card?.getBoundingClientRect();
         const after = rect && event.clientY > rect.top + rect.height / 2;
         return {lane, card, after};
     }
 
-    bookings.sort((a, b) => (dispatchVisitSequence(a) ?? Infinity) - (dispatchVisitSequence(b) ?? Infinity)
+    bookings.sort((a, b) => (a.sequence ?? Infinity) - (b.sequence ?? Infinity)
         || a.time.localeCompare(b.time) || a.id.localeCompare(b.id));
-    for (const booking of bookings) lanes.get(storedDispatchTeam(booking)?.id ?? '').push(booking.id);
+    for (const booking of bookings) lanes.get(booking.assignedTeamId).push(booking.id);
     const originalLanes = new Map([...lanes].map(([id, orders]) => [id, [...orders]]));
+
+    function updateBoardButtons() {
+        saveButton.disabled = orderHistory.saving || [...lanes].every(([id, orders]) =>
+            orders.join() === originalLanes.get(id).join());
+        optimizeButton.disabled = orderHistory.saving || ![...selectedTeams].some(id => lanes.get(id).length > 1);
+    }
+
+    function boardCard(id) {
+        return [...board.querySelectorAll('[data-id]')].find(card => card.dataset.id === id);
+    }
+
+    function refreshBoardMap(recenter) {
+        if (!dialog.open) return;
+        const map = mapFrame.contentWindow;
+        if (map?.dispatchMapError) {
+            mapStatus.textContent = map.dispatchMapError;
+            return;
+        }
+        if (!map?.showDispatchReservations) return;
+        const visits = teams.flatMap(team => lanes.get(team.id).flatMap((id, index) => {
+            const {coordinates} = byId.get(id);
+            if (!coordinates) return [];
+            const number = team.id ? index + 1 : '–';
+            return [{
+                id, coordinates, number, color: team.color, unassigned: !team.id,
+                label: `${id} · ${team.name}${team.id ? ` · 방문 ${number}번` : ''}`,
+                focusRow: () => boardCard(id)?.focus(),
+            }];
+        }));
+        map.showDispatchReservations(visits, recenter);
+        mapStatus.textContent = visits.length
+            ? `지도 ${visits.length}건 / 전체 ${bookings.length}건`
+            : '지도에 표시할 방문 좌표가 없습니다.';
+    }
 
     function renderBoard(focusId) {
         board.innerHTML = teams.map(team => {
@@ -471,42 +620,46 @@ function openDispatchBoard() {
                 quantity += Number(booking.qty) || 0;
                 amount += Number(booking.price) || 0;
             }
+            const teamName = `${team.color ? `<span class="dispatch-team-dot" style="background-color:${team.color}"></span> ` : ''}
+                ${esc(team.name)}`;
+            const heading = team.id && team.active ? `<label><input type="checkbox" data-optimize-team="${esc(team.id)}"
+                ${selectedTeams.has(team.id) ? 'checked' : ''}> ${teamName}</label>` : teamName;
             return `<section class="dispatch-board-lane" data-team="${esc(team.id)}">
-                <h3>${team.color ? `<span class="dispatch-team-dot" style="background-color:${team.color}"></span> ` : ''}
-                    ${esc(team.name)} <small>${orders.length}건 · ${quantity}대 · ${money(amount)}</small></h3>
+                <h3>${heading} <small>${orders.length}건 · ${quantity}대 · ${money(amount)}</small></h3>
                 <ol>${orders.map((id, index) => {
                     const booking = byId.get(id);
                     return `<li class="dispatch-board-order" data-id="${esc(id)}" draggable="true" tabindex="-1">
                         <strong>${team.id ? `${index + 1}. ` : ''}${esc(id)}</strong>
                         <small>${esc(booking.time)} · ${esc(booking.address)}</small>
                         <div class="dispatch-board-actions">
-                            <select aria-label="${esc(id)} 이동할 팀">${dispatchTeamOptions(team.id)}</select>
-                            <button type="button" data-step="-1" aria-label="${esc(id)} 위로" ${!team.id || index === 0 ? 'disabled' : ''}>↑</button>
-                            <button type="button" data-step="1" aria-label="${esc(id)} 아래로" ${!team.id || index === orders.length - 1 ? 'disabled' : ''}>↓</button>
+                            <select aria-label="${esc(id)} 이동할 팀">${dispatchWriteTeamOptions(team.id)}</select>
+                            <button type="button" data-step="-1" aria-label="${esc(id)} 위로" ${!team.id || !team.active || index === 0 ? 'disabled' : ''}>↑</button>
+                            <button type="button" data-step="1" aria-label="${esc(id)} 아래로" ${!team.id || !team.active || index === orders.length - 1 ? 'disabled' : ''}>↓</button>
                         </div>
                     </li>`;
                 }).join('')}</ol>
             </section>`;
         }).join('');
-        if (focusId) [...board.querySelectorAll('[data-id]')].find(card => card.dataset.id === focusId)?.focus({preventScroll: true});
+        if (focusId) boardCard(focusId)?.focus({preventScroll: true});
     }
 
     function moveOrder(id, teamId, beforeId) {
         const target = lanes.get(teamId);
         const source = [...lanes.values()].find(orders => orders.includes(id));
-        if (!source || !target || id === beforeId || (!teamId && source === target)) return;
+        if (orderHistory.saving || !source || !target || !teamById.get(teamId)?.active || id === beforeId || (!teamId && source === target)) return;
         const oldIndex = source.indexOf(id);
         source.splice(oldIndex, 1);
         const beforeIndex = target.indexOf(beforeId);
         const newIndex = beforeIndex < 0 ? target.length : beforeIndex;
         target.splice(newIndex, 0, id);
         if (source === target && oldIndex === newIndex) return;
-        saveButton.disabled = [...lanes].every(([id, orders]) => orders.join() === originalLanes.get(id).join());
+        updateBoardButtons();
         feedback.textContent = '';
         const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
         const previous = new Map(animate ? [...board.querySelectorAll('[data-id]')].map(card =>
             [card.dataset.id, card.getBoundingClientRect()]) : []);
         renderBoard(id);
+        refreshBoardMap(false);
         for (const card of board.querySelectorAll('[data-id]')) {
             const origin = previous.get(card.dataset.id);
             if (!origin) continue;
@@ -561,6 +714,13 @@ function openDispatchBoard() {
         moveOrder(id, lane.dataset.team, beforeId);
     };
     board.onchange = event => {
+        const teamId = event.target.dataset.optimizeTeam;
+        if (teamId) {
+            if (event.target.checked) selectedTeams.add(teamId);
+            else selectedTeams.delete(teamId);
+            updateBoardButtons();
+            return;
+        }
         const card = event.target.closest('[data-id]');
         if (event.target.matches('select') && card) moveOrder(card.dataset.id, event.target.value);
     };
@@ -575,33 +735,62 @@ function openDispatchBoard() {
         moveOrder(card.dataset.id, teamId, beforeId);
     };
 
-    saveButton.onclick = () => {
-        const current = new Map(data.map(booking => [booking.id, booking]));
+    optimizeButton.onclick = () => {
+        const updated = [];
+        const errors = [];
+        for (const teamId of selectedTeams) {
+            const orders = lanes.get(teamId);
+            if (orders.length < 2) continue;
+            const current = orders.map(id => byId.get(id));
+            try {
+                const planned = shortestTeamVisitOrder(current);
+                if (planned !== current) {
+                    lanes.set(teamId, planned.map(booking => booking.id));
+                    updated.push(teamById.get(teamId).name);
+                }
+            } catch (error) {
+                errors.push(`${teamById.get(teamId).name} · ${error.message}`);
+            }
+        }
+        if (updated.length) {
+            renderBoard();
+            refreshBoardMap(false);
+        }
+        updateBoardButtons();
+        const message = updated.length ? `${updated.join(', ')} 방문 순서를 재설정했습니다.`
+            : errors.length ? '' : '선택한 팀의 방문 순서가 이미 최단 경로입니다.';
+        feedback.textContent = [message, ...errors].filter(Boolean).join(' ');
+    };
+
+    saveButton.onclick = async () => {
+        const current = new Map(orderHistory.bookings.map(booking => [booking.id, booking]));
         if (bookings.some(booking => current.get(booking.id) !== booking || !canAssign(booking) || booking.date !== date)) {
             feedback.textContent = '예약이 변경되었습니다. 할당 화면을 다시 열어 주세요.';
             return;
         }
         const assignments = [...lanes].flatMap(([teamId, orders]) => {
-            if (orders.join() === originalLanes.get(teamId).join()) return [];
+            if (!teamById.get(teamId).active || orders.join() === originalLanes.get(teamId).join()) return [];
+            const stops = availableDispatchStops(teamId, orders.length);
             return orders.flatMap((id, index) => {
                 const booking = byId.get(id);
-                if (!teamId && !storedDispatchTeam(booking)) return [];
-                return [{booking, teamId, sequence: teamId ? index + 1 : undefined}];
+                if (!teamId && !booking.assignedTeamId) return [];
+                return [{booking, teamId, sequence: teamId ? stops[index] : undefined}];
             });
         });
-        const error = saveTeamAssignments(assignments);
-        if (error) {
-            feedback.textContent = error;
-            return;
-        }
-        dialog.close();
-        renderDispatch();
-        document.getElementById('dispatch-feedback').textContent = '팀 배정과 방문 순서를 저장했습니다.';
+        saveButton.disabled = true;
+        optimizeButton.disabled = true;
+        const saved = await saveOrderDispatch(assignments, feedback, '팀 배정과 방문 순서를 저장했습니다.');
+        if (saved && dialog.open) dialog.close();
+        if (!saved) updateBoardButtons();
     };
 
     document.getElementById('dispatch-board-date').textContent = `${date} · 예약 ${bookings.length}건`;
     feedback.textContent = bookings.length ? '' : '배정 가능한 예약이 없습니다.';
-    saveButton.disabled = true;
+    updateBoardButtons();
     renderBoard();
     dialog.showModal();
+    mapStatus.textContent = '지도를 불러오는 중입니다.';
+    mapFrame.onload = () => refreshBoardMap(true);
+    if (!mapFrame.hasAttribute('src')) mapFrame.src = mapFrame.dataset.src;
+    else refreshBoardMap(true);
 }
