@@ -29,16 +29,7 @@ from .roster import DISPATCHABLE_STATUSES, active_day_teams, day_member_ids, sav
 from .tmap import search_addresses
 
 logger = logging.getLogger(__name__)
-DISPATCH_PERMISSION = "operations.change_visitassignment"
-ROSTER_PERMISSION = "operations.change_dispatchday"
-ADD_DISPATCH_TEAM_PERMISSION = "operations.add_dispatchteam"
-ADD_TECHNICIAN_PERMISSION = "operations.add_technician"
-DELETE_TECHNICIAN_PERMISSION = "operations.delete_technician"
 ADDRESS_SELECTION_SALT = "operations.tmap.booking-address"
-
-
-def is_local_development(request):
-    return settings.DEBUG and request.META.get("REMOTE_ADDR") in {"127.0.0.1", "::1"}
 
 
 def visit_date(value):
@@ -50,14 +41,6 @@ def visit_date(value):
 @never_cache
 @require_safe
 def booking_directory(request):
-    local = is_local_development(request)
-    if not local:
-        if not request.user.is_authenticated:
-            return JsonResponse({"message": "관리자 로그인이 필요합니다."}, status=401)
-        if not request.user.has_perm("bookings.view_booking"):
-            return JsonResponse({"message": "예약 목록 조회 권한이 없습니다."}, status=403)
-
-    can_add = local or request.user.has_perm("bookings.add_booking")
     try:
         bookings = Booking.objects.prefetch_related(
             Prefetch("items", queryset=BookingItem.objects.select_related("service").order_by("id")),
@@ -67,9 +50,9 @@ def booking_directory(request):
             "page": page.number,
             "pages": page.paginator.num_pages,
             "total": page.paginator.count,
-            "canAdd": can_add,
+            "canAdd": True,
             "services": list(Service.objects.filter(is_active=True).order_by("name", "code")
-                             .values("code", "name")) if can_add else [],
+                             .values("code", "name")),
             "bookings": [{
                 "receiptNo": booking.receipt_no,
                 "customerName": booking.customer_name,
@@ -94,11 +77,6 @@ def booking_directory(request):
 @require_POST
 @csrf_protect
 def add_booking(request):
-    if not is_local_development(request):
-        if not request.user.is_authenticated:
-            return JsonResponse({"message": "관리자 로그인이 필요합니다."}, status=401)
-        if not request.user.has_perms(("bookings.view_booking", "bookings.add_booking")):
-            return JsonResponse({"message": "예약을 추가할 권한이 없습니다."}, status=403)
     return submit_booking(request, validate_address_selection)
 
 
@@ -118,28 +96,16 @@ def validate_address_selection(payload):
 @require_POST
 @csrf_protect
 def booking_address_search(request):
-    local = is_local_development(request)
-    if not local:
-        if not request.user.is_authenticated:
-            return JsonResponse({"message": "관리자 로그인이 필요합니다."}, status=401)
-        if not request.user.has_perm("bookings.view_booking") or not (
-            request.user.has_perm("bookings.add_booking") or request.user.has_perm("bookings.change_booking")
-        ):
-            return JsonResponse({"message": "예약 주소 검색 권한이 없습니다."}, status=403)
-    return address_search_response(request, local)
-
+    return address_search_response(request)
 
 @never_cache
 @require_POST
 @csrf_protect
 def customer_booking_address_search(request):
-    address = request.META.get("REMOTE_ADDR", "")
-    if not allow_lookup(f"booking-address:{address}"):
-        return JsonResponse({"message": "검색 요청이 많습니다. 잠시 뒤 다시 검색해 주세요."}, status=429)
-    return address_search_response(request, is_local_development(request))
+    return address_search_response(request)
 
 
-def address_search_response(request, local):
+def address_search_response(request):
     if request.content_type != "application/json":
         return JsonResponse({"message": "지원하지 않는 요청 형식입니다."}, status=415)
     try:
@@ -150,7 +116,10 @@ def address_search_response(request, local):
     if not isinstance(query, str) or not 2 <= len(query.strip()) <= 150:
         return JsonResponse({"message": "검색할 주소를 2~150자로 입력해 주세요."}, status=400)
 
-    key = settings.TMAP_REST_APP_KEY or (settings.TMAP_WEB_APP_KEY if local else "")
+    if not allow_lookup(f"booking-address:{request.META.get('REMOTE_ADDR', '')}"):
+        return JsonResponse({"message": "검색 요청이 많습니다. 잠시 뒤 다시 검색해 주세요."}, status=429)
+
+    key = settings.TMAP_REST_APP_KEY or (settings.TMAP_WEB_APP_KEY if settings.DEBUG else "")
     if not key:
         return JsonResponse({"message": "TMAP 주소 검색 키가 설정되지 않았습니다."}, status=503)
     try:
@@ -166,16 +135,8 @@ def address_search_response(request, local):
 @require_http_methods(["GET", "HEAD", "POST"])
 @csrf_protect
 def manage_booking(request, receipt_no):
-    local = is_local_development(request)
-    if not local and not request.user.is_authenticated:
-        return JsonResponse({"message": "관리자 로그인이 필요합니다."}, status=401)
-    if not local and not request.user.has_perm("bookings.view_booking"):
-        return JsonResponse({"message": "예약 조회 권한이 없습니다."}, status=403)
-    can_change = local or request.user.has_perm("bookings.change_booking")
     try:
         if request.method == "POST":
-            if not can_change:
-                return JsonResponse({"message": "예약 수정 권한이 없습니다."}, status=403)
             payload, files = read_booking(request)
             detail = update_booking(receipt_no, payload, files, validate_address=validate_address_selection)
         else:
@@ -183,11 +144,10 @@ def manage_booking(request, receipt_no):
             if not booking:
                 return JsonResponse({"message": "예약을 찾을 수 없습니다."}, status=404)
             detail = booking_detail(booking)
-        detail["canEdit"] = can_change
-        if detail["canEdit"]:
-            existing_codes = {item["serviceCode"] for item in detail["items"] if item["serviceCode"]}
-            detail["services"] = list(Service.objects.filter(Q(is_active=True) | Q(code__in=existing_codes))
-                                      .order_by("name", "code").values("code", "name"))
+        detail["canEdit"] = True
+        existing_codes = {item["serviceCode"] for item in detail["items"] if item["serviceCode"]}
+        detail["services"] = list(Service.objects.filter(Q(is_active=True) | Q(code__in=existing_codes))
+                                  .order_by("name", "code").values("code", "name"))
         return JsonResponse(detail)
     except BookingError as error:
         return JsonResponse({"message": str(error)}, status=error.status)
@@ -201,14 +161,7 @@ def manage_booking(request, receipt_no):
 @never_cache
 @require_safe
 def technicians(request):
-    if not is_local_development(request):
-        if not request.user.is_authenticated:
-            return JsonResponse({"message": "관리자 로그인이 필요합니다."}, status=401)
-        if not request.user.has_perm("operations.view_technician"):
-            return JsonResponse({"message": "기사 목록 조회 권한이 없습니다."}, status=403)
-
     today = datetime.now(get_default_timezone()).date()
-    can_add = is_local_development(request) or request.user.has_perm(ADD_TECHNICIAN_PERMISSION)
     try:
         day = DispatchDay.objects.filter(visit_date=today).first()
         teams = dict(active_day_teams(day).values_list("pk", "name"))
@@ -220,10 +173,10 @@ def technicians(request):
         profiles = Technician.objects.prefetch_related("services").order_by("display_name", "pk")
         return JsonResponse({
             "date": today.isoformat(),
-            "canAdd": can_add,
-            "canDelete": is_local_development(request) or request.user.has_perm(DELETE_TECHNICIAN_PERMISSION),
+            "canAdd": True,
+            "canDelete": True,
             "services": list(Service.objects.filter(is_active=True).order_by("name", "code")
-                             .values("code", "name")) if can_add else [],
+                             .values("code", "name")),
             "technicians": [
                 {
                     "id": str(profile.pk),
@@ -243,11 +196,6 @@ def technicians(request):
 @require_POST
 @csrf_protect
 def add_technician(request):
-    if not is_local_development(request):
-        if not request.user.is_authenticated:
-            return JsonResponse({"message": "관리자 로그인이 필요합니다."}, status=401)
-        if not request.user.has_perms(("operations.view_technician", ADD_TECHNICIAN_PERMISSION)):
-            return JsonResponse({"message": "기사를 추가할 권한이 없습니다."}, status=403)
     if request.content_type != "application/json":
         return JsonResponse({"message": "지원하지 않는 요청 형식입니다."}, status=415)
     try:
@@ -294,11 +242,6 @@ def add_technician(request):
 @require_POST
 @csrf_protect
 def delete_technician(request, technician_id):
-    if not is_local_development(request):
-        if not request.user.is_authenticated:
-            return JsonResponse({"message": "관리자 로그인이 필요합니다."}, status=401)
-        if not request.user.has_perms(("operations.view_technician", DELETE_TECHNICIAN_PERMISSION)):
-            return JsonResponse({"message": "기사를 삭제할 권한이 없습니다."}, status=403)
     if not 1 <= technician_id <= 9223372036854775807:
         return JsonResponse({"message": "기사를 찾을 수 없습니다."}, status=404)
 
@@ -360,12 +303,6 @@ def order_data(booking):
 @never_cache
 @require_safe
 def orders(request):
-    if not is_local_development(request):
-        if not request.user.is_authenticated:
-            return JsonResponse({"message": "관리자 로그인이 필요합니다."}, status=401)
-        if not request.user.has_perm("bookings.view_booking"):
-            return JsonResponse({"message": "작업 할당 조회 권한이 없습니다."}, status=403)
-
     try:
         starts_at = datetime.combine(visit_date(request.GET.get("date")), time.min)
         ends_at = starts_at + timedelta(days=1)
@@ -391,11 +328,7 @@ def orders(request):
         day = DispatchDay.objects.filter(visit_date=starts_at.date()).first()
         active_ids = set(active_day_teams(day).values_list("id", flat=True))
         members = day_member_ids(starts_at.date(), day, active_ids | assigned_teams)
-        can_configure = is_local_development(request) or request.user.has_perm(ROSTER_PERMISSION)
-        technician_query = Technician.objects.order_by("display_name", "id")
-        if not can_configure:
-            technician_query = technician_query.filter(pk__in={pk for ids in members.values() for pk in ids})
-        technicians = dict(technician_query.values_list("pk", "display_name"))
+        technicians = dict(Technician.objects.order_by("display_name", "id").values_list("pk", "display_name"))
         catalog = list(DispatchTeam.objects.filter(is_active=True).order_by("code"))
         visible_teams = [team for team in catalog if team.pk in active_ids]
         visible_teams.extend(DispatchTeam.objects.filter(pk__in=assigned_teams - active_ids).order_by("code"))
@@ -405,30 +338,28 @@ def orders(request):
              "color": team.map_color if re.fullmatch(r"#[0-9a-fA-F]{6}", team.map_color) else "#64748b"}
             for team in visible_teams
         ]
-        can_dispatch = is_local_development(request) or request.user.has_perm(DISPATCH_PERMISSION)
         reserved_stops = {}
-        if can_dispatch:
-            reserved = VisitAssignment.objects.filter(
-                route__visit_date=starts_at.date(), route__team__isnull=False, stop_number__isnull=False,
-            ).exclude(booking_id__in=[booking.pk for booking in bookings])
-            for team, stop in reserved.values_list("route__team__code", "stop_number"):
-                reserved_stops.setdefault(team, []).append(stop)
+        reserved = VisitAssignment.objects.filter(
+            route__visit_date=starts_at.date(), route__team__isnull=False, stop_number__isnull=False,
+        ).exclude(booking_id__in=[booking.pk for booking in bookings])
+        for team, stop in reserved.values_list("route__team__code", "stop_number"):
+            reserved_stops.setdefault(team, []).append(stop)
         return JsonResponse({
             "orders": [order_data(booking) for booking in bookings],
             "teams": teams,
-            "canDispatch": can_dispatch,
+            "canDispatch": True,
             "reservedStops": reserved_stops,
             "roster": {
                 "revision": day.revision if day else 0,
-                "canAddTeam": is_local_development(request) or request.user.has_perm(ADD_DISPATCH_TEAM_PERMISSION),
-                "canAddTechnician": is_local_development(request) or request.user.has_perm(ADD_TECHNICIAN_PERMISSION),
+                "canAddTeam": True,
+                "canAddTechnician": True,
                 "technicians": [{"id": str(pk), "name": name} for pk, name in technicians.items()],
                 "teams": [
                     {"id": team.code, "name": team.name, "enabled": team.pk in active_ids,
                      "members": [str(pk) for pk in members.get(team.pk, [])]}
                     for team in catalog
                 ],
-            } if can_configure else None,
+            },
         })
     except DatabaseError:
         logger.exception("Order history database lookup failed")
@@ -473,9 +404,6 @@ def read_assignments(request):
 @csrf_protect
 def save_dispatch(request):
     actor = request.user
-    has_permission = actor.has_perms(("bookings.view_booking", DISPATCH_PERMISSION))
-    if not has_permission and not is_local_development(request):
-        return JsonResponse({"message": "팀 배정 권한이 없습니다."}, status=403)
     if request.content_type != "application/json":
         return JsonResponse({"message": "지원하지 않는 요청 형식입니다."}, status=415)
     try:
@@ -485,7 +413,7 @@ def save_dispatch(request):
 
     try:
         with transaction.atomic():
-            if not has_permission:
+            if not actor.is_authenticated:
                 actor, _ = get_user_model().objects.get_or_create(
                     username="bhc-local-dispatch", defaults={"password": "!", "is_active": False},
                 )
@@ -546,17 +474,10 @@ def read_daily_roster(request):
 @require_POST
 @csrf_protect
 def configure_dispatch_day(request):
-    if not is_local_development(request) and not request.user.has_perms(("bookings.view_booking", ROSTER_PERMISSION)):
-        return JsonResponse({"message": "날짜별 팀 설정 권한이 없습니다."}, status=403)
     if request.content_type != "application/json":
         return JsonResponse({"message": "지원하지 않는 요청 형식입니다."}, status=415)
     try:
         day, revision, selections, new_technicians = read_daily_roster(request)
-        if not is_local_development(request):
-            if new_technicians and not request.user.has_perm(ADD_TECHNICIAN_PERMISSION):
-                return JsonResponse({"message": "기사를 추가할 권한이 없습니다."}, status=403)
-            if any(details["name"] for details in selections.values()) and not request.user.has_perm(ADD_DISPATCH_TEAM_PERMISSION):
-                return JsonResponse({"message": "팀을 추가할 권한이 없습니다."}, status=403)
         saved_revision = save_daily_roster(day, revision, selections, new_technicians)
     except ValueError:
         return JsonResponse({"message": "방문 날짜, 팀 이름과 팀원 선택을 확인해 주세요."}, status=400)

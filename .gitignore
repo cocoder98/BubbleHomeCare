@@ -3,6 +3,8 @@
 /.local-booking/
 /Project/private-booking-photos/
 /Project/db.sqlite3*
+/Project/db.demo.sqlite3*
+/Project/private-demo-booking-photos/
 .venv/
 .venv-*/
 __pycache__/

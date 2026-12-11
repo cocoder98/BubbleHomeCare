@@ -5,7 +5,6 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Permission
 from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
@@ -45,7 +44,6 @@ from .views import ADDRESS_SELECTION_SALT
 class TechnicianCreationTests(TestCase):
     def setUp(self):
         self.account_model = get_user_model()
-        self.manager = self.account_model.objects.create_superuser(username="technician-manager")
         self.service = Service.objects.create(code="creation-test", name="기사 추가 테스트")
         self.url = reverse("admin_add_technician")
         self.payload = {
@@ -57,7 +55,6 @@ class TechnicianCreationTests(TestCase):
         return self.client.post(self.url, {**self.payload, **changes}, content_type="application/json")
 
     def test_creates_profile_and_services_once(self):
-        self.client.force_login(self.manager)
         response = self.post()
         self.assertEqual(response.status_code, 201)
         profile = Technician.objects.get(pk=response.json()["id"])
@@ -70,7 +67,6 @@ class TechnicianCreationTests(TestCase):
         self.assertEqual(Technician.objects.filter(account__username="field-tech").count(), 1)
 
     def test_invalid_input_does_not_create_account(self):
-        self.client.force_login(self.manager)
         for changes, field in (
             ({"name": " "}, "name"),
             ({"username": "INVALID"}, "username"),
@@ -83,14 +79,8 @@ class TechnicianCreationTests(TestCase):
                 self.assertEqual(response.json()["field"], field)
         self.assertFalse(self.account_model.objects.filter(username="field-tech").exists())
 
-    def test_requires_add_permission_and_csrf_token(self):
-        self.assertEqual(self.post().status_code, 401)
-        viewer = self.account_model.objects.create_user(username="technician-viewer")
-        viewer.user_permissions.add(Permission.objects.get(codename="view_technician"))
-        self.client.force_login(viewer)
-        self.assertEqual(self.post().status_code, 403)
+    def test_requires_csrf_token(self):
         client = Client(enforce_csrf_checks=True)
-        client.force_login(self.manager)
         self.assertEqual(client.post(self.url, self.payload, content_type="application/json").status_code, 403)
 
 
@@ -121,10 +111,6 @@ class OperationsTests(TestCase):
         def search(query):
             return self.client.post(url, {"query": query}, content_type="application/json")
 
-        self.assertEqual(search("서울 중구 세종대로 110").status_code, 401)
-        self.client.force_login(self.worker)
-        self.assertEqual(search("서울 중구 세종대로 110").status_code, 403)
-        self.client.force_login(self.manager)
         self.assertEqual(search(" ").status_code, 400)
         fetch.assert_not_called()
         coordinates = [
@@ -167,21 +153,14 @@ class OperationsTests(TestCase):
         search.assert_called_once_with(payload["query"], "test-rest-key")
 
     @override_settings(DEBUG=False)
-    def test_technician_deletion_permissions_and_team_protection(self):
+    def test_technician_deletion_preserves_team_records(self):
         profile = Technician.objects.create(account=self.worker, display_name="삭제 테스트 기사")
         service = Service.objects.create(code="TECH_DELETE_TEST", name="삭제 테스트 서비스")
         profile.services.add(service)
         url = reverse("admin_delete_technician", args=[profile.pk])
-        self.assertEqual(self.client.post(url).status_code, 401)
-        self.worker.user_permissions.add(Permission.objects.get(codename="view_technician"))
-        self.client.force_login(self.worker)
-        self.assertFalse(self.client.get(reverse("admin_technicians")).json()["canDelete"])
-        self.assertEqual(self.client.post(url).status_code, 403)
-        self.client.force_login(self.manager)
         self.assertTrue(self.client.get(reverse("admin_technicians")).json()["canDelete"])
         self.assertEqual(self.client.get(url).status_code, 405)
         csrf_client = Client(enforce_csrf_checks=True)
-        csrf_client.force_login(self.manager)
         self.assertEqual(csrf_client.post(url).status_code, 403)
 
         day = DispatchDay.objects.create(visit_date=self.visit.date())
@@ -219,11 +198,7 @@ class OperationsTests(TestCase):
         def post(data, key):
             return self.client.post(url, {"booking": json.dumps(data)}, headers={"Idempotency-Key": key})
 
-        self.assertEqual(self.client.get(directory).status_code, 401)
-        self.client.force_login(self.worker)
-        self.assertEqual(self.client.get(directory).status_code, 403)
-        self.assertEqual(post(payload, "admin-booking").status_code, 403)
-        self.client.force_login(self.manager)
+        self.assertEqual(self.client.get(directory).status_code, 200)
         self.assertEqual(post(payload, "missing-address-selection").status_code, 400)
         payload["addressSelectionToken"] = signing.dumps(payload["visitAddress"], salt=ADDRESS_SELECTION_SALT)
         self.assertEqual(post({**payload, "visitAddress": "직접 입력 주소"}, "tampered-address").status_code, 400)
@@ -243,14 +218,13 @@ class OperationsTests(TestCase):
         self.assertEqual(BookingItem.objects.get(label="거실").model_name, "TEST-MODEL")
 
     @override_settings(DEBUG=False)
-    def test_admin_booking_edit_permissions_and_stale_changes(self):
+    def test_admin_booking_edit_validates_stale_changes(self):
         booking = self.booking("BHC-ADMIN-EDIT")
         booking.status = "RECEIVED"
         booking.confirmed_visit_at = None
         booking.save(update_fields=["status", "confirmed_visit_at"])
         item = booking.items.create(label="기존 대상")
         url = reverse("admin_manage_booking", args=[booking.receipt_no])
-        self.client.force_login(self.manager)
         detail = self.client.get(url).json()
         self.assertTrue(detail["canEdit"])
         payload = {
@@ -262,11 +236,6 @@ class OperationsTests(TestCase):
         def save(data):
             return self.client.post(url, {"booking": json.dumps(data)})
 
-        self.worker.user_permissions.add(Permission.objects.get(codename="view_booking"))
-        self.client.force_login(self.worker)
-        self.assertFalse(self.client.get(url).json()["canEdit"])
-        self.assertEqual(save(payload).status_code, 403)
-        self.client.force_login(self.manager)
         self.assertEqual(save(payload).status_code, 400)
         payload["addressSelectionToken"] = signing.dumps(payload["visitAddress"], salt=ADDRESS_SELECTION_SALT)
         self.assertEqual(save({**payload, "items": [dict(payload["items"][0], recordId="999999")]}).status_code, 409)
@@ -297,25 +266,24 @@ class OperationsTests(TestCase):
                 self.assertEqual(booking.visit_address, f"수정 주소 {status}")
                 self.assertFalse(BookingVisitLocation.objects.filter(booking=booking).exists())
 
-    @override_settings(DEBUG=True)
-    def test_local_development_order_history_opens_without_login(self):
-        url = "/api/admin/orders?date=2026-12-10"
-        self.assertEqual(self.client.get(url, REMOTE_ADDR="127.0.0.1").status_code, 200)
-        self.assertEqual(self.client.get(url, REMOTE_ADDR="192.0.2.1").status_code, 401)
-
     @override_settings(DEBUG=False)
-    def test_order_history_requires_booking_view_permission(self):
-        url = "/api/admin/orders?date=2026-12-10"
-        self.assertEqual(self.client.get(url).status_code, 401)
-        self.client.force_login(self.worker)
-        self.assertEqual(self.client.get(url).status_code, 403)
-        self.worker.user_permissions.add(Permission.objects.get(
-            content_type__app_label="bookings", codename="view_booking",
-        ))
-        response = self.client.get(url)
-        self.assertEqual(response.json()["orders"], [])
-        self.assertIn("no-store", response["Cache-Control"])
-        self.assertEqual(self.client.post(url).status_code, 405)
+    def test_remote_admin_access_without_login(self):
+        remote = {"REMOTE_ADDR": "192.0.2.1"}
+        for url in (
+            reverse("admin_bookings"),
+            reverse("admin_technicians"),
+            f"{reverse('admin_orders')}?date=2026-12-10",
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url, **remote)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("no-store", response["Cache-Control"])
+        self.assertTrue(self.client.get(reverse("admin_bookings"), **remote).json()["canAdd"])
+        self.assertTrue(self.client.get(reverse("admin_technicians"), **remote).json()["canDelete"])
+        self.assertTrue(self.client.get(reverse("admin_orders") + "?date=2026-12-10", **remote).json()["canDispatch"])
+        self.assertEqual(self.client.post(
+            reverse("admin_add_technician"), {}, content_type="application/json", **remote,
+        ).status_code, 400)
 
     def test_order_history_reads_confirmed_visit_data_for_selected_day(self):
         booking = self.booking("TEST-A")
@@ -439,17 +407,6 @@ class OperationsTests(TestCase):
             self.assertEqual(booking.assignment.route.team, team)
             self.assertEqual(booking.assignment.stop_number, stop)
             self.assertEqual(booking.assignment_history.count(), history_count)
-
-    @override_settings(DEBUG=False)
-    def test_order_view_permission_does_not_grant_dispatch_permission(self):
-        self.worker.user_permissions.add(Permission.objects.get(
-            content_type__app_label="bookings", codename="view_booking",
-        ))
-        self.client.force_login(self.worker)
-        self.assertFalse(self.client.get("/api/admin/orders", {"date": "2026-12-10"}).json()["canDispatch"])
-        self.assertEqual(self.post_dispatch(
-            {"receipt": "TEST-A", "team": "A", "previousTeam": "", "previousSequence": None},
-        ).status_code, 403)
 
     def save_roster(self, day, revision, teams, new_technicians=None):
         return self.client.post("/api/admin/orders/teams", {
