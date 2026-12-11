@@ -1,0 +1,72 @@
+.technician-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.technician-filters label {
+    margin: 0;
+}
+
+.technician-filters :is(input, select) {
+    display: block;
+    margin-top: 4px;
+}
+
+#technician-rows th {
+    color: inherit;
+    font-size: inherit;
+}
+
+.technician-delete {
+    padding: 5px 10px;
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+.technician-status:not(.tag) {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: #edf2f7;
+    color: #475569;
+    font-size: 12px;
+}
+
+#technician-add-dialog {
+    max-height: 90dvh;
+    border: 1px solid #d9e2ee;
+    border-radius: 12px;
+    color: inherit;
+}
+
+#technician-add-dialog::backdrop {
+    background: #10243e66;
+}
+
+#technician-service-options {
+    margin: 12px 0;
+    padding: 4px 10px;
+    border: 1px solid #ccd8e6;
+    border-radius: 8px;
+}
+
+#technician-service-options label {
+    margin: 4px 0;
+}
+
+#technician-add-error {
+    color: #b91c1c;
+}
+
+#technician-add-error:empty {
+    margin: 0;
+}
+
+.technician-dialog-actions {
+    display: flex;
+    justify-content: end;
+    gap: 8px;
+}

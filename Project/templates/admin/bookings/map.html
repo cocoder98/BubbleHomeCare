@@ -35,12 +35,15 @@
         const map = new Tmapv2.Map('tmap', {center: defaultCenter, zoom: 11, width: '100%', height: '100%'});
         let markers = [];
         let visitsById = new Map();
+        let clearSelection;
         document.getElementById('tmap').addEventListener('click', event => {
             const pin = event.target.closest('button[data-visit]');
             if (pin) visitsById.get(pin.dataset.visit)?.focusRow();
+            else clearSelection?.();
         }, true);
 
-        window.showDispatchReservations = function(visits, recenter = true) {
+        window.showDispatchReservations = function(visits, recenter = true, onBackgroundClick) {
+            clearSelection = onBackgroundClick;
             markers.forEach(marker => marker.setMap(null));
             visitsById = new Map(visits.map(visit => [visit.id, visit]));
             const bounds = new Tmapv2.LatLngBounds();

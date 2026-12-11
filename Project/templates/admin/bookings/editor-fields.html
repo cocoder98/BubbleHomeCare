@@ -1,0 +1,6 @@
+<fieldset>
+    <legend tabindex="-1">작업 대상</legend>
+    <p>청소할 제품을 한 대씩 추가해 주세요. 제품 종류를 몰라도 예약할 수 있습니다.</p>
+    ${bookingTargets(booking?.items ?? [], booking?.services)}
+</fieldset>
+${visitFields(booking, true, prefix, true)}

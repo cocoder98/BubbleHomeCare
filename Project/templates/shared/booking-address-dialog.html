@@ -1,0 +1,18 @@
+    <dialog id="booking-address-dialog" class="booking-dialog" aria-labelledby="booking-address-title">
+        <div class="dialog-header">
+            <h2 id="booking-address-title">주소 검색</h2>
+            <button type="button" data-address-close>닫기</button>
+        </div>
+        <form class="dialog-content" method="post">
+            <div class="dialog-body booking-address-search">
+                <label for="booking-address-query">도로명 또는 지번</label>
+                <div class="booking-address-search-query">
+                    <input id="booking-address-query" type="search" maxlength="150"
+                           placeholder="예: 서울 중구 세종대로 110" data-address-query autofocus>
+                    <button type="submit" class="primary" data-address-search>검색</button>
+                </div>
+                <p class="muted" data-address-status role="status"></p>
+                <ul data-address-results hidden></ul>
+            </div>
+        </form>
+    </dialog>

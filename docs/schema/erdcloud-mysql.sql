@@ -62,6 +62,7 @@ CREATE TABLE `bookings` (
 	`customer_name`	VARCHAR(100)	NOT NULL,
 	`customer_phone`	VARCHAR(20)	NOT NULL,
 	`visit_address`	VARCHAR(300)	NOT NULL,
+	`visit_address_detail`	VARCHAR(200)	NOT NULL DEFAULT '',
 	`preferred_visit_at`	DATETIME(6)	NOT NULL,
 	`confirmed_visit_at`	DATETIME(6)	NULL,
 	`customer_note`	LONGTEXT	NULL,
@@ -180,7 +181,28 @@ CREATE TABLE `dispatch_teams` (
 	`code`	VARCHAR(20)	NOT NULL,
 	`name`	VARCHAR(80)	NOT NULL,
 	`map_color`	VARCHAR(7)	NOT NULL,
-	`is_active`	BOOLEAN	NOT NULL
+	`is_active`	BOOLEAN	NOT NULL,
+	`is_default`	BOOLEAN	NOT NULL DEFAULT TRUE
+);
+
+CREATE TABLE `dispatch_days` (
+	`id`	BIGINT	NOT NULL PRIMARY KEY,
+	`visit_date`	DATE	NOT NULL UNIQUE,
+	`revision`	INT UNSIGNED	NOT NULL
+);
+
+CREATE TABLE `dispatch_day_teams` (
+	`id`	BIGINT	NOT NULL PRIMARY KEY,
+	`day_id`	BIGINT	NOT NULL,
+	`team_id`	BIGINT	NOT NULL,
+	UNIQUE (`day_id`, `team_id`)
+);
+
+CREATE TABLE `dispatch_day_team_members` (
+	`id`	BIGINT	NOT NULL PRIMARY KEY,
+	`dispatchdayteam_id`	BIGINT	NOT NULL,
+	`technician_id`	BIGINT	NOT NULL,
+	UNIQUE (`dispatchdayteam_id`, `technician_id`)
 );
 
 CREATE TABLE `team_memberships` (
@@ -583,6 +605,14 @@ ALTER TABLE `technician_services` ADD CONSTRAINT `FK_technicians_TO_technician_s
 REFERENCES `technicians` (
 	`id`
 );
+
+ALTER TABLE `dispatch_day_teams`
+	ADD CONSTRAINT `FK_dispatch_day_teams_TO_day` FOREIGN KEY (`day_id`) REFERENCES `dispatch_days` (`id`),
+	ADD CONSTRAINT `FK_dispatch_day_teams_TO_team` FOREIGN KEY (`team_id`) REFERENCES `dispatch_teams` (`id`);
+
+ALTER TABLE `dispatch_day_team_members`
+	ADD CONSTRAINT `FK_dispatch_day_team_members_TO_day_team` FOREIGN KEY (`dispatchdayteam_id`) REFERENCES `dispatch_day_teams` (`id`),
+	ADD CONSTRAINT `FK_dispatch_day_team_members_TO_technician` FOREIGN KEY (`technician_id`) REFERENCES `technicians` (`id`);
 
 ALTER TABLE `team_memberships` ADD CONSTRAINT `FK_dispatch_teams_TO_team_memberships_1` FOREIGN KEY (
 	`team_id`

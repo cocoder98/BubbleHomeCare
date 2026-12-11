@@ -65,11 +65,17 @@ def read_booking(request):
 # from a different origin without a successful CORS preflight.
 @require_POST
 def book(request):
+    return submit_booking(request)
+
+
+def submit_booking(request, validate=None):
     key = request.headers.get("Idempotency-Key", "")
     if not key:
         return error_response(BookingError("요청 키가 필요합니다."))
     try:
         payload, files = read_booking(request)
+        if validate:
+            validate(payload)
         return JsonResponse(create_booking(key, payload, files))
     except BookingError as error:
         return error_response(error)

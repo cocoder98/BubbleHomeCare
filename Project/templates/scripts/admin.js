@@ -3,6 +3,8 @@ function admin() {
     switch (page) {
         case '대시보드':
             return `{% include "admin/dashboard.html" %}`;
+        case '예약 목록':
+            return `{% include "admin/bookings/directory.html" %}`;
         case '작업 할당':
             return `{% include "admin/bookings/list.html" %}`;
         case '상담 관리':
@@ -21,10 +23,6 @@ function admin() {
             return card('기본 단가 (예시)', `{% include "admin/catalog/pricing.html" %}`);
         case '기사 관리':
             return card('기사 목록', `{% include "admin/operations/workers.html" %}`);
-        case '팀 일정':
-            return card('팀별 배정 일정', `{% include "admin/operations/schedule.html" %}`);
-        case '경로 관리':
-            return card('방문 순서 추천 (시연)', `{% include "admin/operations/routes.html" %}`);
         case '작업 관리':
             return card('작업 보고서', `{% include "admin/operations/jobs.html" %}`);
         case '결제 관리':
@@ -38,16 +36,180 @@ function admin() {
 
 function serviceCardsAdmin(){return Object.entries(prices).map(([k,v])=>`<p>${k} · 예시 모델군 · ${money(v)}</p>`).join('')}
 
-const technicians = [
-    {name: '박기사', skills: '벽걸이/스탠드'},
-    {name: '최기사', skills: '시스템형'},
-];
+function loadTechnicianDirectory() {
+    const directory = document.getElementById('technician-directory');
+    const search = directory.querySelector('#technician-search');
+    const availability = directory.querySelector('#technician-availability');
+    const refresh = directory.querySelector('#technician-refresh');
+    const feedback = directory.querySelector('#technician-feedback');
+    const results = directory.querySelector('#technician-results');
+    const rows = directory.querySelector('#technician-rows');
+    const teamHeading = directory.querySelector('#technician-team-heading');
+    const actionsHeading = directory.querySelector('#technician-actions-heading');
+    const add = directory.querySelector('#technician-add');
+    const dialog = directory.querySelector('#technician-add-dialog');
+    const form = dialog.querySelector('form');
+    const serviceOptions = dialog.querySelector('#technician-service-options');
+    const errorMessage = dialog.querySelector('#technician-add-error');
+    const cancel = dialog.querySelector('#technician-add-cancel');
+    const save = dialog.querySelector('#technician-add-save');
+    let profiles;
+    let canDelete = false;
+    let deleting = false;
+
+    function renderProfiles() {
+        if (!profiles) return;
+        const name = search.value.trim().toLowerCase();
+        const filtered = profiles.filter(profile => profile.name.toLowerCase().includes(name)
+            && (availability.value === 'all' || profile.available === (availability.value === 'available')));
+        rows.innerHTML = filtered.map(profile => `
+            <tr>
+                <th scope="row">${esc(profile.name)}</th>
+                <td><span class="technician-status${profile.available ? ' tag' : ''}">${profile.available ? '근무 가능' : '근무 불가'}</span></td>
+                <td>${esc(profile.team ?? '미배정')}</td>
+                <td>${esc(profile.services.join(', ') || '미등록')}</td>
+                ${canDelete ? `<td><button type="button" class="technician-delete" data-delete-technician="${esc(profile.id)}"
+                    aria-label="${esc(profile.name)} 삭제">삭제</button></td>` : ''}
+            </tr>`).join('');
+        results.hidden = filtered.length === 0;
+        feedback.textContent = filtered.length ? `${filtered.length}명 / 전체 ${profiles.length}명`
+            : profiles.length ? '검색 조건에 맞는 기사가 없습니다.' : '등록된 기사가 없습니다.';
+    }
+
+    async function refreshProfiles(successMessage = '') {
+        refresh.disabled = true;
+        add.disabled = true;
+        profiles = undefined;
+        results.hidden = true;
+        feedback.textContent = '기사 목록을 불러오는 중입니다.';
+        try {
+            const response = await fetch(directory.dataset.url, {headers: {Accept: 'application/json'}});
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message);
+            profiles = data.technicians;
+            canDelete = data.canDelete;
+            actionsHeading.hidden = !canDelete;
+            add.hidden = !data.canAdd;
+            serviceOptions.querySelector('div').innerHTML = data.services.map(service => `
+                <label class="check"><input type="checkbox" name="services" value="${esc(service.code)}"> ${esc(service.name)}</label>
+            `).join('') || '<small>선택할 수 있는 서비스가 없습니다.</small>';
+            teamHeading.textContent = `운영 팀 (${data.date})`;
+            renderProfiles();
+            if (successMessage) feedback.textContent = `${successMessage} ${feedback.textContent}`;
+        } catch (error) {
+            add.hidden = true;
+            const message = error instanceof SyntaxError ? '기사 목록을 불러오지 못했습니다.'
+                : error.message || '기사 목록을 불러오지 못했습니다.';
+            feedback.textContent = [successMessage, message].filter(Boolean).join(' ');
+        } finally {
+            refresh.disabled = false;
+            add.disabled = false;
+        }
+    }
+
+    rows.onclick = async event => {
+        const button = event.target.closest('[data-delete-technician]');
+        if (!button || deleting || !canDelete) return;
+        const profile = profiles?.find(entry => entry.id === button.dataset.deleteTechnician);
+        if (!profile || !confirm(`${profile.name} 기사 프로필을 삭제하시겠습니까?`)) return;
+        const token = dispatchCsrfToken();
+        if (!token) {
+            feedback.textContent = '페이지를 새로고침한 뒤 다시 시도해 주세요.';
+            return;
+        }
+        button.disabled = true;
+        deleting = true;
+        try {
+            const response = await fetch(`${directory.dataset.url}/${encodeURIComponent(profile.id)}/delete`, {
+                method: 'POST', headers: {'X-CSRFToken': token},
+            });
+            const data = await response.json();
+            if (!response.ok && response.status !== 404) {
+                feedback.textContent = data.message || '기사를 삭제하지 못했습니다.';
+                return;
+            }
+            await refreshProfiles(data.message);
+        } catch {
+            feedback.textContent = '삭제 결과를 확인하지 못했습니다. 목록을 새로고침해 주세요.';
+        } finally {
+            button.disabled = false;
+            deleting = false;
+        }
+    };
+
+    function showAddError(message, field) {
+        errorMessage.textContent = message;
+        const input = field === 'services' ? serviceOptions : form.elements.namedItem(field ?? '');
+        input?.focus();
+    }
+
+    add.onclick = () => {
+        form.reset();
+        errorMessage.textContent = '';
+        dialog.showModal();
+    };
+    cancel.onclick = () => dialog.close();
+    dialog.oncancel = event => {
+        if (save.disabled) event.preventDefault();
+    };
+    form.onsubmit = async event => {
+        event.preventDefault();
+        if (save.disabled) return;
+        errorMessage.textContent = '';
+        const fields = new FormData(form);
+        const name = fields.get('name').trim();
+        const username = fields.get('username').trim();
+        if (!name) {
+            showAddError('기사 이름을 입력해 주세요.', 'name');
+            return;
+        }
+        if (!/^[a-z0-9][a-z0-9_-]{2,39}$/.test(username)) {
+            showAddError('관리용 아이디를 영문 소문자 또는 숫자로 시작하는 3~40자로 입력해 주세요.', 'username');
+            return;
+        }
+        const token = dispatchCsrfToken();
+        if (!token) {
+            showAddError('페이지를 새로고침한 뒤 다시 시도해 주세요.');
+            return;
+        }
+        save.disabled = cancel.disabled = true;
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'X-CSRFToken': token},
+                body: JSON.stringify({
+                    name, username, available: fields.get('available') === 'true',
+                    services: fields.getAll('services'),
+                }),
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                showAddError(data.message, data.field);
+                return;
+            }
+            dialog.close();
+            search.value = '';
+            availability.value = 'all';
+            await refreshProfiles(data.message);
+        } catch {
+            showAddError('저장 결과를 확인하지 못했습니다. 다시 시도해 주세요.');
+        } finally {
+            save.disabled = cancel.disabled = false;
+        }
+    };
+
+    search.oninput = renderProfiles;
+    availability.onchange = renderProfiles;
+    refresh.onclick = () => refreshProfiles();
+    return refreshProfiles();
+}
+
 const dispatchTeams = [
     {id: 'A', name: 'A팀', color: '#1d4ed8'},
     {id: 'B', name: 'B팀', color: '#047857'},
     {id: 'C', name: 'C팀', color: '#7e22ce'},
 ];
-const orderHistory = {teams: [], bookings: [], reservedStops: {}, controller: null, date: null, canDispatch: false, saving: false};
+const orderHistory = {teams: [], bookings: [], reservedStops: {}, roster: null, controller: null, date: null, canDispatch: false, saving: false};
 const dispatchSelection = new Set();
 const dispatchPreviewByBooking = new Map();
 
@@ -171,6 +333,7 @@ async function loadOrders(successMessage = '') {
         orderHistory.bookings = [];
         orderHistory.date = null;
         orderHistory.canDispatch = false;
+        orderHistory.roster = null;
         dispatchSelection.clear();
         dispatchPreviewByBooking.clear();
         renderDispatchControls();
@@ -189,6 +352,7 @@ async function loadOrders(successMessage = '') {
         orderHistory.bookings = payload.orders;
         orderHistory.teams = payload.teams;
         orderHistory.reservedStops = payload.reservedStops;
+        orderHistory.roster = payload.roster;
         orderHistory.date = date;
         orderHistory.canDispatch = payload.canDispatch;
         if (dispatchFilters.team && !orderHistory.teams.some(team => team.id === dispatchFilters.team)) {
@@ -306,7 +470,8 @@ function renderDispatchTeamTotals(entries) {
     }
     document.getElementById('dispatch-team-totals').innerHTML = [...totals.values()]
         .map(({team, bookings, quantity, amount}) => `<tr>
-            <th scope="row">${team.color ? `<span class="dispatch-team-dot" style="background-color:${team.color}"></span> ` : ''}${esc(team.name)}</th>
+            <th scope="row">${team.color ? `<span class="dispatch-team-dot" style="background-color:${team.color}"></span> ` : ''}${esc(team.name)}
+                ${team.members?.length ? `<small class="dispatch-team-members">${team.members.map(esc).join(', ')}</small>` : ''}</th>
             <td>${bookings}건</td><td>${quantity}대</td><td>${money(amount)}</td>
         </tr>`).join('');
 }
@@ -317,10 +482,9 @@ function refreshDispatchMap(bookings = dispatchRows(), rows = [...document.query
     if (!frame) return;
 
     const stops = orderDisplayStops(dispatchPreviewByBooking);
-    const entries = bookings.map(booking => {
-        const preview = dispatchPreviewByBooking.get(booking.id);
-        return {booking, team: preview?.team ?? orderTeam(booking), sequence: stops.get(booking.id)};
-    });
+    const entries = bookings.map(booking => ({
+        booking, team: dispatchPreviewByBooking.get(booking.id)?.team ?? orderTeam(booking), sequence: stops.get(booking.id),
+    }));
     renderDispatchTeamTotals(entries);
 
     const mapPage = frame.contentWindow;
@@ -359,8 +523,9 @@ function dispatchWriteTeamOptions(selected) {
 }
 
 function renderDispatchControls() {
-    document.getElementById('dispatch-controls').innerHTML = orderHistory.canDispatch
-        ? `{% include "admin/bookings/dispatch-controls.html" %}` : '';
+    const dispatch = orderHistory.canDispatch ? `{% include "admin/bookings/dispatch-controls.html" %}` : '';
+    const roster = orderHistory.roster ? '<button type="button" onclick="openDispatchRoster()">날짜별 팀 설정</button>' : '';
+    document.getElementById('dispatch-controls').innerHTML = dispatch + roster;
 }
 
 function updateDispatchSelection() {
@@ -372,8 +537,9 @@ function updateDispatchSelection() {
         all.indeterminate = dispatchSelection.size > 0 && !all.checked;
     }
     document.getElementById('dispatch-selection-count').textContent = `${dispatchSelection.size}건 선택`;
-    document.getElementById('dispatch-bulk-save').disabled = !dispatchSelection.size || orderHistory.saving;
-    document.getElementById('dispatch-optimize').disabled = !dispatchSelection.size || orderHistory.saving;
+    const dispatchDisabled = !dispatchSelection.size || orderHistory.saving;
+    document.getElementById('dispatch-bulk-save').disabled = dispatchDisabled;
+    document.getElementById('dispatch-optimize').disabled = dispatchDisabled || !orderHistory.teams.some(team => team.active);
 }
 
 function selectDispatchBooking(input) {
@@ -391,7 +557,7 @@ function selectAllDispatch(checked) {
 async function saveOrderDispatch(assignments, feedback, successMessage) {
     if (!orderHistory.canDispatch || orderHistory.saving || !assignments.length) return false;
     const pageFeedback = document.getElementById('dispatch-feedback');
-    const csrfToken = document.cookie.split('; ').find(cookie => cookie.startsWith('csrftoken='))?.slice('csrftoken='.length);
+    const csrfToken = dispatchCsrfToken();
     if (!csrfToken) {
         feedback.textContent = '페이지를 새로고침한 뒤 배정을 다시 저장해 주세요.';
         return false;
@@ -426,6 +592,10 @@ async function saveOrderDispatch(assignments, feedback, successMessage) {
     }
 }
 
+function dispatchCsrfToken() {
+    return document.cookie.split('; ').find(cookie => cookie.startsWith('csrftoken='))?.slice('csrftoken='.length);
+}
+
 function saveBulkDispatch(form) {
     const teamId = form.elements.team.value;
     const feedback = document.getElementById('dispatch-feedback');
@@ -450,7 +620,7 @@ function availableDispatchStops(teamId, count, additionalStops = []) {
     return stops;
 }
 
-function requestDispatchOptimization(form) {
+function requestDistanceDispatch(form) {
     const feedback = document.getElementById('dispatch-feedback');
     const selected = dispatchRows().filter(booking => dispatchSelection.has(booking.id));
     if (!selected.length || orderHistory.saving) return;
@@ -521,7 +691,7 @@ function showDispatchPlan(plan, groups) {
     apply.onclick = async () => {
         apply.disabled = true;
         const feedback = document.getElementById('dispatch-plan-feedback');
-        const saved = await saveOrderDispatch(assignments, feedback, `최적 경로 배정 ${assignments.length}건을 저장했습니다.`);
+        const saved = await saveOrderDispatch(assignments, feedback, `거리별 팀 할당 ${assignments.length}건을 저장했습니다.`);
         if (saved && dialog.open) dialog.close();
         if (!saved) apply.disabled = false;
     };
@@ -542,11 +712,10 @@ function openDispatchBoard() {
     const mapStatus = document.getElementById('dispatch-board-map-status');
     const feedback = document.getElementById('dispatch-board-feedback');
     const saveButton = document.getElementById('dispatch-board-save');
-    const optimizeButton = document.getElementById('dispatch-board-optimize');
-    const selectedTeams = new Set();
     let draggedCard;
     let dropLane;
     let dropCard;
+    let selectedCardId;
 
     function clearDropTarget() {
         dropLane?.classList.remove('dispatch-board-drop-lane');
@@ -579,11 +748,19 @@ function openDispatchBoard() {
     function updateBoardButtons() {
         saveButton.disabled = orderHistory.saving || [...lanes].every(([id, orders]) =>
             orders.join() === originalLanes.get(id).join());
-        optimizeButton.disabled = orderHistory.saving || ![...selectedTeams].some(id => lanes.get(id).length > 1);
     }
 
     function boardCard(id) {
         return [...board.querySelectorAll('[data-id]')].find(card => card.dataset.id === id);
+    }
+
+    function selectBoardCard(id) {
+        if (selectedCardId === id) return;
+        const previous = boardCard(selectedCardId);
+        previous?.classList.remove('dispatch-board-order-selected');
+        if (!id && document.activeElement === previous) previous.blur();
+        selectedCardId = id;
+        boardCard(id)?.classList.add('dispatch-board-order-selected');
     }
 
     function refreshBoardMap(recenter) {
@@ -601,10 +778,16 @@ function openDispatchBoard() {
             return [{
                 id, coordinates, number, color: team.color, unassigned: !team.id,
                 label: `${id} · ${team.name}${team.id ? ` · 방문 ${number}번` : ''}`,
-                focusRow: () => boardCard(id)?.focus(),
+                focusRow: () => {
+                    const card = boardCard(id);
+                    if (!card) return;
+                    selectBoardCard(id);
+                    card.focus({preventScroll: true});
+                    card.scrollIntoView({block: 'nearest', inline: 'nearest'});
+                },
             }];
         }));
-        map.showDispatchReservations(visits, recenter);
+        map.showDispatchReservations(visits, recenter, () => selectBoardCard());
         mapStatus.textContent = visits.length
             ? `지도 ${visits.length}건 / 전체 ${bookings.length}건`
             : '지도에 표시할 방문 좌표가 없습니다.';
@@ -622,15 +805,19 @@ function openDispatchBoard() {
             }
             const teamName = `${team.color ? `<span class="dispatch-team-dot" style="background-color:${team.color}"></span> ` : ''}
                 ${esc(team.name)}`;
-            const heading = team.id && team.active ? `<label><input type="checkbox" data-optimize-team="${esc(team.id)}"
-                ${selectedTeams.has(team.id) ? 'checked' : ''}> ${teamName}</label>` : teamName;
             return `<section class="dispatch-board-lane" data-team="${esc(team.id)}">
-                <h3>${heading} <small>${orders.length}건 · ${quantity}대 · ${money(amount)}</small></h3>
+                <h3>${teamName} <small>${orders.length}건 · ${quantity}대 · ${money(amount)}</small></h3>
+                ${team.members?.length ? `<p class="dispatch-team-members">${team.members.map(esc).join(', ')}</p>` : ''}
                 <ol>${orders.map((id, index) => {
                     const booking = byId.get(id);
-                    return `<li class="dispatch-board-order" data-id="${esc(id)}" draggable="true" tabindex="-1">
-                        <strong>${team.id ? `${index + 1}. ` : ''}${esc(id)}</strong>
-                        <small>${esc(booking.time)} · ${esc(booking.address)}</small>
+                    return `<li class="dispatch-board-order${id === selectedCardId ? ' dispatch-board-order-selected' : ''}" data-id="${esc(id)}" draggable="true" tabindex="-1">
+                        <strong class="dispatch-board-start">시작 ${esc(booking.time)}${team.id ? ` · 방문 ${index + 1}번` : ''}</strong>
+                        <strong class="dispatch-board-address">${esc(booking.address)}</strong>
+                        <span>${esc(booking.type || '서비스 미지정')}${booking.qty ? ` · ${esc(booking.qty)}대` : ''}</span>
+                        <details class="dispatch-board-receipt">
+                            <summary>주문번호</summary>
+                            <code>${esc(id)}</code>
+                        </details>
                         <div class="dispatch-board-actions">
                             <select aria-label="${esc(id)} 이동할 팀">${dispatchWriteTeamOptions(team.id)}</select>
                             <button type="button" data-step="-1" aria-label="${esc(id)} 위로" ${!team.id || !team.active || index === 0 ? 'disabled' : ''}>↑</button>
@@ -713,14 +900,10 @@ function openDispatchBoard() {
         const beforeId = after ? card.nextElementSibling?.dataset.id : card?.dataset.id;
         moveOrder(id, lane.dataset.team, beforeId);
     };
+    dialog.onclick = event => {
+        selectBoardCard(event.target.closest('.dispatch-board-order')?.dataset.id);
+    };
     board.onchange = event => {
-        const teamId = event.target.dataset.optimizeTeam;
-        if (teamId) {
-            if (event.target.checked) selectedTeams.add(teamId);
-            else selectedTeams.delete(teamId);
-            updateBoardButtons();
-            return;
-        }
         const card = event.target.closest('[data-id]');
         if (event.target.matches('select') && card) moveOrder(card.dataset.id, event.target.value);
     };
@@ -733,33 +916,6 @@ function openDispatchBoard() {
         const index = orders.indexOf(card.dataset.id);
         const beforeId = orders[index + (button.dataset.step === '-1' ? -1 : 2)];
         moveOrder(card.dataset.id, teamId, beforeId);
-    };
-
-    optimizeButton.onclick = () => {
-        const updated = [];
-        const errors = [];
-        for (const teamId of selectedTeams) {
-            const orders = lanes.get(teamId);
-            if (orders.length < 2) continue;
-            const current = orders.map(id => byId.get(id));
-            try {
-                const planned = shortestTeamVisitOrder(current);
-                if (planned !== current) {
-                    lanes.set(teamId, planned.map(booking => booking.id));
-                    updated.push(teamById.get(teamId).name);
-                }
-            } catch (error) {
-                errors.push(`${teamById.get(teamId).name} · ${error.message}`);
-            }
-        }
-        if (updated.length) {
-            renderBoard();
-            refreshBoardMap(false);
-        }
-        updateBoardButtons();
-        const message = updated.length ? `${updated.join(', ')} 방문 순서를 재설정했습니다.`
-            : errors.length ? '' : '선택한 팀의 방문 순서가 이미 최단 경로입니다.';
-        feedback.textContent = [message, ...errors].filter(Boolean).join(' ');
     };
 
     saveButton.onclick = async () => {
@@ -778,7 +934,6 @@ function openDispatchBoard() {
             });
         });
         saveButton.disabled = true;
-        optimizeButton.disabled = true;
         const saved = await saveOrderDispatch(assignments, feedback, '팀 배정과 방문 순서를 저장했습니다.');
         if (saved && dialog.open) dialog.close();
         if (!saved) updateBoardButtons();

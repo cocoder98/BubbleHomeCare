@@ -1,10 +1,16 @@
+import json
 from datetime import datetime
+from io import BytesIO
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.test import Client, TestCase, override_settings
+from django.urls import reverse
 
 from bookings.models import Booking, BookingItem, Service
 
@@ -15,6 +21,8 @@ from .models import (
     Consultation,
     ConsultationAnalysis,
     ConsultationRecording,
+    DispatchDay,
+    DispatchDayTeam,
     DispatchTeam,
     JobChecklistEntry,
     JobPhoto,
@@ -30,6 +38,60 @@ from .models import (
     TechnicianService,
     WorkCase,
 )
+from .views import ADDRESS_SELECTION_SALT
+
+
+@override_settings(DEBUG=False)
+class TechnicianCreationTests(TestCase):
+    def setUp(self):
+        self.account_model = get_user_model()
+        self.manager = self.account_model.objects.create_superuser(username="technician-manager")
+        self.service = Service.objects.create(code="creation-test", name="기사 추가 테스트")
+        self.url = reverse("admin_add_technician")
+        self.payload = {
+            "name": " 신규 기사 ", "username": "field-tech", "available": False,
+            "services": [self.service.code],
+        }
+
+    def post(self, **changes):
+        return self.client.post(self.url, {**self.payload, **changes}, content_type="application/json")
+
+    def test_creates_profile_and_services_once(self):
+        self.client.force_login(self.manager)
+        response = self.post()
+        self.assertEqual(response.status_code, 201)
+        profile = Technician.objects.get(pk=response.json()["id"])
+        self.assertEqual(profile.display_name, "신규 기사")
+        self.assertFalse(profile.is_available)
+        self.assertFalse(profile.account.is_active)
+        self.assertFalse(profile.account.has_usable_password())
+        self.assertEqual(list(profile.services.all()), [self.service])
+        self.assertEqual(self.post().status_code, 409)
+        self.assertEqual(Technician.objects.filter(account__username="field-tech").count(), 1)
+
+    def test_invalid_input_does_not_create_account(self):
+        self.client.force_login(self.manager)
+        for changes, field in (
+            ({"name": " "}, "name"),
+            ({"username": "INVALID"}, "username"),
+            ({"available": "false"}, "available"),
+            ({"services": ["unknown"]}, "services"),
+        ):
+            with self.subTest(field=field):
+                response = self.post(**changes)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()["field"], field)
+        self.assertFalse(self.account_model.objects.filter(username="field-tech").exists())
+
+    def test_requires_add_permission_and_csrf_token(self):
+        self.assertEqual(self.post().status_code, 401)
+        viewer = self.account_model.objects.create_user(username="technician-viewer")
+        viewer.user_permissions.add(Permission.objects.get(codename="view_technician"))
+        self.client.force_login(viewer)
+        self.assertEqual(self.post().status_code, 403)
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.manager)
+        self.assertEqual(client.post(self.url, self.payload, content_type="application/json").status_code, 403)
 
 
 class OperationsTests(TestCase):
@@ -50,6 +112,190 @@ class OperationsTests(TestCase):
         return assign_booking_team(
             booking_id=booking.pk, actor=self.manager, team_id=team.pk if team else None, stop_number=stop,
         )
+
+    @override_settings(DEBUG=False, TMAP_REST_APP_KEY="test-rest-key")
+    @patch("operations.tmap.urlopen")
+    def test_admin_booking_address_search(self, fetch):
+        url = reverse("admin_booking_address_search")
+
+        def search(query):
+            return self.client.post(url, {"query": query}, content_type="application/json")
+
+        self.assertEqual(search("서울 중구 세종대로 110").status_code, 401)
+        self.client.force_login(self.worker)
+        self.assertEqual(search("서울 중구 세종대로 110").status_code, 403)
+        self.client.force_login(self.manager)
+        self.assertEqual(search(" ").status_code, 400)
+        fetch.assert_not_called()
+        coordinates = [
+            {"city_do": "서울특별시", "gu_gun": "중구", "newRoadName": "세종대로",
+             "newBuildingIndex": "110", "newBuildingName": "서울시청"},
+            {"city_do": "서울특별시", "gu_gun": "중구", "legalDong": "태평로1가", "bunji": "31"},
+        ]
+        fetch.return_value = BytesIO(json.dumps({"coordinateInfo": {"coordinate": coordinates}}).encode())
+        response = search("서울 중구 세종대로 110")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["address"] for item in response.json()["results"]],
+                         ["서울특별시 중구 세종대로 110", "서울특별시 중구 태평로1가 31"])
+        selection = response.json()["results"][0]["selectionToken"]
+        self.assertEqual(signing.loads(selection, salt=ADDRESS_SELECTION_SALT), "서울특별시 중구 세종대로 110")
+        request = fetch.call_args.args[0]
+        query = parse_qs(urlsplit(request.full_url).query)
+        self.assertEqual(query["fullAddr"], ["서울 중구 세종대로 110"])
+        self.assertEqual(query["addressFlag"], ["F00"])
+        self.assertEqual(request.get_header("Appkey"), "test-rest-key")
+        self.assertNotIn("test-rest-key", response.content.decode())
+        fetch.return_value = BytesIO(b'{"coordinateInfo":{"coordinate":[]}}')
+        self.assertEqual(search("없는 주소 123").json(), {"results": []})
+        fetch.side_effect = TimeoutError
+        self.assertEqual(search("서울 중구 세종대로 110").status_code, 502)
+
+    @override_settings(DEBUG=False, TMAP_REST_APP_KEY="test-rest-key")
+    @patch("operations.views.search_addresses", return_value=[{"address": "서울 중구 세종대로 110", "building": "서울시청"}])
+    def test_customer_can_search_addresses_without_admin_login(self, search):
+        url = reverse("customer_booking_address_search")
+        payload = {"query": "서울 중구 세종대로 110"}
+        client = Client(enforce_csrf_checks=True)
+        self.assertEqual(client.post(url, payload, content_type="application/json").status_code, 403)
+        client.get("/")
+        response = client.post(
+            url, payload, content_type="application/json",
+            headers={"X-CSRFToken": client.cookies["csrftoken"].value},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["results"][0]["address"], payload["query"])
+        search.assert_called_once_with(payload["query"], "test-rest-key")
+
+    @override_settings(DEBUG=False)
+    def test_technician_deletion_permissions_and_team_protection(self):
+        profile = Technician.objects.create(account=self.worker, display_name="삭제 테스트 기사")
+        service = Service.objects.create(code="TECH_DELETE_TEST", name="삭제 테스트 서비스")
+        profile.services.add(service)
+        url = reverse("admin_delete_technician", args=[profile.pk])
+        self.assertEqual(self.client.post(url).status_code, 401)
+        self.worker.user_permissions.add(Permission.objects.get(codename="view_technician"))
+        self.client.force_login(self.worker)
+        self.assertFalse(self.client.get(reverse("admin_technicians")).json()["canDelete"])
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.client.force_login(self.manager)
+        self.assertTrue(self.client.get(reverse("admin_technicians")).json()["canDelete"])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.manager)
+        self.assertEqual(csrf_client.post(url).status_code, 403)
+
+        day = DispatchDay.objects.create(visit_date=self.visit.date())
+        day_team = DispatchDayTeam.objects.create(day=day, team=self.team)
+        day_team.members.add(profile)
+        self.assertEqual(self.client.post(url).status_code, 409)
+        day_team.members.remove(profile)
+        membership = TeamMembership.objects.create(
+            technician=profile, team=self.team, starts_on=self.visit.date(),
+        )
+        self.assertEqual(self.client.post(url).status_code, 409)
+        self.assertTrue(profile.services.filter(pk=service.pk).exists())
+        membership.delete()
+        self.assertEqual(self.client.post(url).status_code, 200)
+        self.assertFalse(Technician.objects.filter(pk=profile.pk).exists())
+        self.assertTrue(get_user_model().objects.filter(pk=self.worker.pk).exists())
+        self.assertTrue(Service.objects.filter(pk=service.pk).exists())
+        self.assertEqual(self.client.post(url).status_code, 404)
+
+    @override_settings(DEBUG=False)
+    def test_admin_booking_creation_and_listing(self):
+        url = reverse("admin_add_booking")
+        directory = reverse("admin_bookings")
+        service = Service.objects.create(code="ADMIN_BOOKING_TEST", name="관리자 접수 서비스")
+        payload = {
+            "customerName": "관리자 접수 고객", "customerPhone": "010-1234-5678",
+            "visitAddress": "서울 테스트 주소", "preferredVisitAt": "2026-12-11T15:00",
+            "visitAddressDetail": "101동 202호",
+            "items": [
+                {"serviceCode": service.code, "label": "거실", "modelName": "TEST-MODEL"},
+                {"serviceCode": None, "label": "안방", "modelName": ""},
+            ],
+        }
+
+        def post(data, key):
+            return self.client.post(url, {"booking": json.dumps(data)}, headers={"Idempotency-Key": key})
+
+        self.assertEqual(self.client.get(directory).status_code, 401)
+        self.client.force_login(self.worker)
+        self.assertEqual(self.client.get(directory).status_code, 403)
+        self.assertEqual(post(payload, "admin-booking").status_code, 403)
+        self.client.force_login(self.manager)
+        self.assertEqual(post(payload, "missing-address-selection").status_code, 400)
+        payload["addressSelectionToken"] = signing.dumps(payload["visitAddress"], salt=ADDRESS_SELECTION_SALT)
+        self.assertEqual(post({**payload, "visitAddress": "직접 입력 주소"}, "tampered-address").status_code, 400)
+        self.assertEqual(post({**payload, "addressSelectionToken": "forged"}, "forged-selection").status_code, 400)
+        self.assertEqual(post({**payload, "items": []}, "invalid-admin-booking").status_code, 400)
+        response = post(payload, "admin-booking")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(post(payload, "admin-booking").json(), response.json())
+        self.assertEqual(Booking.objects.count(), 1)
+        self.assertEqual(Booking.objects.get().bookingstatushistory_set.count(), 1)
+        entry = self.client.get(directory).json()["bookings"][0]
+        self.assertEqual(entry["receiptNo"], response.json()["receiptNo"])
+        self.assertEqual(entry["status"], "RECEIVED")
+        self.assertEqual(entry["visitAddressDetail"], "101동 202호")
+        self.assertEqual(Booking.objects.get().full_visit_address, "서울 테스트 주소 101동 202호")
+        self.assertEqual(entry["items"], ["거실", "안방"])
+        self.assertEqual(BookingItem.objects.get(label="거실").model_name, "TEST-MODEL")
+
+    @override_settings(DEBUG=False)
+    def test_admin_booking_edit_permissions_and_stale_changes(self):
+        booking = self.booking("BHC-ADMIN-EDIT")
+        booking.status = "RECEIVED"
+        booking.confirmed_visit_at = None
+        booking.save(update_fields=["status", "confirmed_visit_at"])
+        item = booking.items.create(label="기존 대상")
+        url = reverse("admin_manage_booking", args=[booking.receipt_no])
+        self.client.force_login(self.manager)
+        detail = self.client.get(url).json()
+        self.assertTrue(detail["canEdit"])
+        payload = {
+            "version": detail["version"], "customerName": "변경 고객", "customerPhone": "010-1111-2222",
+            "visitAddress": "변경 주소", "preferredVisitAt": "2026-12-11T15:00",
+            "items": [{"recordId": str(item.pk), "serviceCode": None, "label": "변경 대상", "modelName": "TEST"}],
+        }
+
+        def save(data):
+            return self.client.post(url, {"booking": json.dumps(data)})
+
+        self.worker.user_permissions.add(Permission.objects.get(codename="view_booking"))
+        self.client.force_login(self.worker)
+        self.assertFalse(self.client.get(url).json()["canEdit"])
+        self.assertEqual(save(payload).status_code, 403)
+        self.client.force_login(self.manager)
+        self.assertEqual(save(payload).status_code, 400)
+        payload["addressSelectionToken"] = signing.dumps(payload["visitAddress"], salt=ADDRESS_SELECTION_SALT)
+        self.assertEqual(save({**payload, "items": [dict(payload["items"][0], recordId="999999")]}).status_code, 409)
+        response = save(payload)
+        self.assertEqual(response.status_code, 200)
+        booking.refresh_from_db()
+        item.refresh_from_db()
+        self.assertEqual(booking.visit_address, "변경 주소")
+        self.assertEqual(item.label, "변경 대상")
+        self.assertEqual(booking.bookingstatushistory_set.count(), 0)
+        self.assertEqual(save(payload).status_code, 409)
+        for status in ("CONFIRMED", "ASSIGNED", "COMPLETED", "CANCELLED"):
+            with self.subTest(status=status):
+                booking.status = status
+                booking.confirmed_visit_at = self.visit
+                booking.save(update_fields=["status", "confirmed_visit_at"])
+                BookingVisitLocation.objects.create(booking=booking, latitude="37.55", longitude="126.98")
+                detail = self.client.get(url).json()
+                self.assertTrue(detail["canEdit"])
+                address = f"수정 주소 {status}"
+                token = signing.dumps(address, salt=ADDRESS_SELECTION_SALT)
+                response = save({**payload, "version": detail["version"], "visitAddress": address,
+                                 "addressSelectionToken": token})
+                self.assertEqual(response.status_code, 200)
+                booking.refresh_from_db()
+                self.assertEqual(booking.status, status)
+                self.assertEqual(booking.confirmed_visit_at, self.visit)
+                self.assertEqual(booking.visit_address, f"수정 주소 {status}")
+                self.assertFalse(BookingVisitLocation.objects.filter(booking=booking).exists())
 
     @override_settings(DEBUG=True)
     def test_local_development_order_history_opens_without_login(self):
@@ -204,6 +450,57 @@ class OperationsTests(TestCase):
         self.assertEqual(self.post_dispatch(
             {"receipt": "TEST-A", "team": "A", "previousTeam": "", "previousSequence": None},
         ).status_code, 403)
+
+    def save_roster(self, day, revision, teams, new_technicians=None):
+        return self.client.post("/api/admin/orders/teams", {
+            "date": day, "revision": revision, "teams": teams, "newTechnicians": new_technicians or {},
+        }, content_type="application/json")
+
+    def test_daily_roster_is_date_specific_and_controls_dispatch_destinations(self):
+        technician = Technician.objects.create(account=self.worker, display_name="김기사")
+        self.client.force_login(self.manager)
+        booking = self.booking("TEST-ROSTER")
+        day = self.visit.date().isoformat()
+        destination = "D-0123456789abcdef"
+        teams = [{"id": destination, "newName": "지원팀", "members": [str(technician.pk)]}]
+        self.assertEqual(self.save_roster(day, 0, teams).json(), {"revision": 1})
+        self.assertEqual(self.save_roster(day, 0, teams).json(), {"revision": 1})
+        self.assertEqual(self.save_roster(day, 0, []).status_code, 409)
+        self.assertEqual(DispatchDay.objects.get(visit_date=day).teams.count(), 1)
+
+        response = self.client.get("/api/admin/orders", {"date": day}).json()
+        self.assertEqual([(team["name"], team["members"]) for team in response["teams"]], [("지원팀", ["김기사"])])
+        next_day = self.client.get("/api/admin/orders", {"date": "2026-12-11"}).json()
+        self.assertEqual([team["id"] for team in next_day["teams"]], ["A", "B", "C"])
+        self.assertIn(destination, [team["id"] for team in next_day["roster"]["teams"]])
+
+        change = {"receipt": booking.receipt_no, "team": "A", "previousTeam": "", "previousSequence": None}
+        self.assertEqual(self.post_dispatch(change).status_code, 409)
+        self.assertEqual(self.post_dispatch({**change, "team": destination}).status_code, 200)
+        self.assertEqual(self.save_roster(day, 1, []).status_code, 409)
+        self.assertEqual(DispatchDay.objects.get(visit_date=day).revision, 1)
+
+    def test_daily_roster_rejects_duplicate_member_and_supports_empty_day(self):
+        technician = Technician.objects.create(account=self.worker, display_name="김기사")
+        self.client.force_login(self.manager)
+        day = self.visit.date().isoformat()
+        teams = [{"id": code, "members": [str(technician.pk)]} for code in ("A", "B")]
+        self.assertEqual(self.save_roster(day, 0, teams).status_code, 409)
+        self.assertFalse(DispatchDay.objects.filter(visit_date=day).exists())
+        self.assertEqual(self.save_roster(day, 0, []).status_code, 200)
+        self.assertEqual(self.client.get("/api/admin/orders", {"date": day}).json()["teams"], [])
+
+    def test_daily_roster_registers_members_without_login_access(self):
+        self.client.force_login(self.manager)
+        day = self.visit.date().isoformat()
+        new_member = "N-0123456789abcdef"
+        teams = [{"id": "A", "members": [new_member]}]
+        for _ in range(2):
+            self.assertEqual(self.save_roster(day, 0, teams, {new_member: "박기사"}).json(), {"revision": 1})
+        member = Technician.objects.get(display_name="박기사")
+        self.assertFalse(member.account.is_active)
+        self.assertFalse(member.account.has_usable_password())
+        self.assertEqual(list(DispatchDay.objects.get(visit_date=day).teams.get().members.all()), [member])
 
     def test_manual_assignment_retries_and_team_changes(self):
         booking = self.booking("TEST-A")

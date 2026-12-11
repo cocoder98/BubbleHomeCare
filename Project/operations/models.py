@@ -186,6 +186,7 @@ class DispatchTeam(models.Model):
     name = models.CharField(max_length=80)
     map_color = models.CharField(max_length=7)
     is_active = models.BooleanField(default=True)
+    is_default = models.BooleanField(default=True, db_default=True)
 
     class Meta:
         db_table = 'dispatch_teams'
@@ -205,6 +206,26 @@ class TeamMembership(models.Model):
                 condition=models.Q(ends_on__isnull=True) | models.Q(ends_on__gte=models.F('starts_on')),
                 name='team_membership_valid_dates',
             ),
+        ]
+
+
+class DispatchDay(models.Model):
+    visit_date = models.DateField(unique=True)
+    revision = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = 'dispatch_days'
+
+
+class DispatchDayTeam(models.Model):
+    day = models.ForeignKey(DispatchDay, on_delete=models.CASCADE, related_name='teams')
+    team = models.ForeignKey(DispatchTeam, on_delete=models.PROTECT)
+    members = models.ManyToManyField(Technician, blank=True, db_table='dispatch_day_team_members')
+
+    class Meta:
+        db_table = 'dispatch_day_teams'
+        constraints = [
+            models.UniqueConstraint(fields=('day', 'team'), name='unique_dispatch_day_team'),
         ]
 
 

@@ -37,6 +37,10 @@ def normalize_booking(payload):
         raise BookingError("예약 신청 내용을 확인해 주세요.")
     name = required_text(payload.get("customerName"), 100, "고객명")
     address = required_text(payload.get("visitAddress"), 300, "작업 주소")
+    address_detail = payload.get("visitAddressDetail", "")
+    if not isinstance(address_detail, str) or len(address_detail.strip()) > 200:
+        raise BookingError("상세 주소는 200자까지 입력할 수 있습니다.")
+    address_detail = address_detail.strip()
     phone = normalize_phone(payload.get("customerPhone"))
     preferred = payload.get("preferredVisitAt")
     note = payload.get("customerNote")
@@ -87,6 +91,7 @@ def normalize_booking(payload):
         "customerName": name,
         "customerPhone": phone,
         "visitAddress": address,
+        **({"visitAddressDetail": address_detail} if address_detail else {}),
         "preferredVisitAt": preferred_date.isoformat(timespec="seconds"),
         "customerNote": (note or "").strip() or None,
         "items": targets if not legacy_items else [
@@ -183,6 +188,18 @@ def replay(booking, request_fingerprint):
     return receipt(booking)
 
 
+def attach_item_photos(item, photos, created_files, now):
+    for photo in photos:
+        try:
+            storage_key = save_photo(photo, created_files)
+        except OSError as error:
+            raise BookingError("사진 저장에 실패했습니다.", 500) from error
+        BookingItemPhoto.objects.create(
+            booking_item=item, storage_key=storage_key, content_type=photo.content_type,
+            file_size_bytes=len(photo.content), created_at=now,
+        )
+
+
 def insert_booking(key, booking, photos, request_fingerprint, receipt_no, created_files):
     with transaction.atomic():
         now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
@@ -191,6 +208,7 @@ def insert_booking(key, booking, photos, request_fingerprint, receipt_no, create
             customer_name=booking["customerName"],
             customer_phone=booking["customerPhone"],
             visit_address=booking["visitAddress"],
+            visit_address_detail=booking.get("visitAddressDetail", ""),
             preferred_visit_at=datetime.fromisoformat(booking["preferredVisitAt"]),
             customer_note=booking["customerNote"],
             status="RECEIVED",
@@ -216,18 +234,7 @@ def insert_booking(key, booking, photos, request_fingerprint, receipt_no, create
                 for _ in range(item.get("quantity", 1) - 1)
             ])
             photo_key = code if "quantity" in item else str(index)
-            for photo in photos.get(photo_key, []):
-                try:
-                    storage_key = save_photo(photo, created_files)
-                except OSError as error:
-                    raise BookingError("사진 저장에 실패했습니다.", 500) from error
-                BookingItemPhoto.objects.create(
-                    booking_item=booked_item,
-                    storage_key=storage_key,
-                    content_type=photo.content_type,
-                    file_size_bytes=len(photo.content),
-                    created_at=now,
-                )
+            attach_item_photos(booked_item, photos.get(photo_key, []), created_files, now)
         BookingStatusHistory.objects.create(booking=booked, new_status=booked.status, changed_at=now)
         return receipt(booked)
 

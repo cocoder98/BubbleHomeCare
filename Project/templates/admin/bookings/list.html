@@ -33,14 +33,28 @@
         <div id="dispatch-controls"></div>
         <p id="dispatch-feedback" role="status"></p>
         <div id="dispatch-rows"></div>
+        <dialog id="dispatch-roster" aria-labelledby="dispatch-roster-title">
+            <h2 id="dispatch-roster-title">날짜별 팀 설정</h2>
+            <p id="dispatch-roster-date"></p>
+            <form id="dispatch-roster-form">
+                <div class="dispatch-roster-new-member">
+                    <label>새 기사 이름<input id="dispatch-roster-member-name" type="text" maxlength="100"></label>
+                    <label>소속 팀<select id="dispatch-roster-member-team"></select></label>
+                    <button id="dispatch-roster-member-add" type="button">기사 추가</button>
+                </div>
+                <div id="dispatch-roster-teams"></div>
+                <p id="dispatch-roster-feedback" role="status"></p>
+                <div class="dispatch-roster-actions">
+                    <button id="dispatch-roster-add" type="button">팀 추가</button>
+                    <button type="button" onclick="this.closest('dialog').close()">닫기</button>
+                    <button id="dispatch-roster-save" class="primary" type="submit">팀 설정 저장</button>
+                </div>
+            </form>
+        </dialog>
         <dialog id="dispatch-board" aria-labelledby="dispatch-board-title">
             <h2 id="dispatch-board-title">팀 단위 할당</h2>
             <p id="dispatch-board-date"></p>
             <p class="muted">주문을 다른 팀으로 끌어 옮기거나, 같은 팀 안에서 위아래로 이동해 방문 순서를 바꿀 수 있습니다.</p>
-            <div class="dispatch-board-toolbar">
-                <button id="dispatch-board-optimize" type="button" disabled>최적 경로 계산</button>
-                <small class="muted">선택한 팀의 방문지 간 직선거리로 계산합니다. 저장 전에 확정 방문 시각을 확인해 주세요.</small>
-            </div>
             <div class="dispatch-board-layout">
                 <section class="dispatch-board-map-panel" aria-labelledby="dispatch-board-map-title">
                     <h3 id="dispatch-board-map-title">방문 지도</h3>
@@ -56,11 +70,11 @@
             </form>
         </dialog>
         <dialog id="dispatch-plan" aria-labelledby="dispatch-plan-title">
-            <h2 id="dispatch-plan-title">팀별 방문 경로</h2>
+            <h2 id="dispatch-plan-title">거리별 팀 할당</h2>
             <div id="dispatch-plan-results"></div>
             <form method="dialog">
                 <button type="submit">닫기</button>
-                <button id="dispatch-plan-apply" class="primary" type="button" disabled>최적 경로 적용</button>
+                <button id="dispatch-plan-apply" class="primary" type="button" disabled>팀 할당 적용</button>
             </form>
         </dialog>
         <dialog id="order-details" aria-labelledby="order-details-title">

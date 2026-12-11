@@ -8,6 +8,7 @@ from unittest.mock import patch
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
 from django.test import TestCase, override_settings
+from django.urls import reverse
 from PIL import Image
 
 from .models import Booking, BookingItem, BookingItemPhoto, BookingStatusHistory, Service
@@ -59,6 +60,31 @@ class BookingTests(TestCase):
         catalog = self.client.get("/api/services").json()
         self.assertEqual(len(catalog), 4)
         self.assertIsNone(catalog[0]["basePrice"])
+
+    @override_settings(DEBUG=True)
+    def test_admin_edit_replaces_only_explicitly_removed_photos(self):
+        self.payload["items"] = [{"serviceCode": "AC_WALL", "label": "거실"}]
+        created = self.book(photo=self.png(), part="photos.0").json()
+        url = reverse("admin_manage_booking", args=[created["receiptNo"]])
+        detail = self.client.get(url).json()
+        original = BookingItemPhoto.objects.get()
+        item = {**self.payload["items"][0], "recordId": detail["items"][0]["recordId"]}
+        payload = {**self.payload, "version": detail["version"], "items": [item]}
+        response = self.client.post(url, {"booking": json.dumps(payload)})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue((self.photos / original.storage_key).exists())
+
+        payload["version"] = response.json()["version"]
+        item["removePhotos"] = True
+        replacement = SimpleUploadedFile("replacement.png", self.png(), content_type="image/png")
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url, {"booking": json.dumps(payload), "photos.0": replacement})
+        self.assertEqual(response.status_code, 200)
+        stored = BookingItemPhoto.objects.get()
+        self.assertEqual(stored.booking_item_id, original.booking_item_id)
+        self.assertNotEqual(stored.storage_key, original.storage_key)
+        self.assertFalse((self.photos / original.storage_key).exists())
+        self.assertTrue((self.photos / stored.storage_key).exists())
 
     def test_booking_with_photo_replays_and_rejects_changed_request(self):
         photo = self.png()

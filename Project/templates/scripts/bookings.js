@@ -22,7 +22,7 @@ function targetServiceName(serviceCode) {
 
 function targetDetails(items) {
     return items.map((item, index) => {
-        const title = [targetServiceName(item.serviceCode), item.label, item.model].filter(Boolean).map(esc).join(' · ');
+        const title = [item.serviceName || targetServiceName(item.serviceCode), item.label, item.model].filter(Boolean).map(esc).join(' · ');
         const photos = item.photos.map(photo => esc(photo.name)).join(', ');
         return `<li><strong>대상 ${index + 1}${title ? ' · ' + title : ''}</strong>
             <div>대상별 가격 ${targetPrice(item)}</div>
@@ -30,18 +30,23 @@ function targetDetails(items) {
     }).join('');
 }
 
-function bookingTargets(items) {
-    return `<div class="booking-targets">${items.map((item, index) => bookingTarget(item, index + 1)).join('')}</div>
+function bookingTargets(items, services) {
+    return `<div class="booking-targets">${items.map((item, index) => bookingTarget(item, index + 1, services)).join('')}</div>
         <div class="customer-actions"><button type="button" class="add-target" onclick="addBookingTarget(this)">대상 추가</button></div>
         <p class="form-error" role="alert"></p>`;
 }
 
-function bookingTarget(item, number) {
-    const service = targetServiceName(item.serviceCode);
+function bookingTarget(item, number, services) {
+    const service = item.serviceName || targetServiceName(item.serviceCode);
     const id = 'target-' + item.id;
     const photos = item.photos.map(photo => esc(photo.name)).join(', ');
     return `<fieldset class="booking-item" data-target-id="${item.id}" data-service-code="${esc(item.serviceCode)}">
         <legend><span class="target-number">대상 ${number}</span>${service ? ' · ' + esc(service) : ''}</legend>
+        ${services ? `<label for="${id}-service">서비스 (선택)</label>
+            <select id="${id}-service" class="target-service">
+                <option value="">서비스 미지정</option>
+                ${services.map(option => `<option value="${esc(option.code)}"${option.code === item.serviceCode ? ' selected' : ''}>${esc(option.name)}</option>`).join('')}
+            </select>` : ''}
         <label for="${id}-label">대상을 구분할 이름 (선택)</label>
         <input id="${id}-label" class="target-label" maxlength="100" placeholder="예: 거실 에어컨, 세탁실 세탁기" value="${esc(item.label)}">
         <label for="${id}-model">모델명 (선택)</label>
@@ -69,9 +74,9 @@ function numberBookingTargets(form) {
 function addBookingTarget(button) {
     const form = button.form;
     const targets = form.querySelector('.booking-targets');
-    targets.insertAdjacentHTML('beforeend', bookingTarget(newBookingTarget(), targets.children.length + 1));
+    targets.insertAdjacentHTML('beforeend', bookingTarget(newBookingTarget(), targets.children.length + 1, form.bookingServiceOptions));
     form.querySelector('.form-error').textContent = '';
-    targets.lastElementChild.querySelector('.target-label').focus();
+    targets.lastElementChild.querySelector('.target-service, .target-label').focus();
 }
 
 function removeBookingTarget(button) {
@@ -83,28 +88,44 @@ function removeBookingTarget(button) {
     (next?.querySelector('.target-label') || form.querySelector('.add-target')).focus();
 }
 
-function visitFields(booking, requesting) {
+function visitFields(booking, requesting, prefix = '', admin = false) {
     const [date, time] = (booking?.preferredVisitAt || '').split('T');
+    const addressSearchUrl = admin ? '{% url "admin_booking_address_search" %}' : '{% url "customer_booking_address_search" %}';
     return `<fieldset><legend>방문 정보</legend>
         <p>희망 일정은 방문 요청 시간입니다. 관리자가 확인한 뒤 일정이 확정됩니다.</p>
-        ${requesting ? `<label for="customer-name">고객명</label>
-            <input id="customer-name" name="customerName" maxlength="100" autocomplete="name" required>
-            <label for="customer-phone">휴대폰 번호</label>
-            <input id="customer-phone" name="customerPhone" type="tel" autocomplete="tel" required>` : ''}
-        <label for="visit-address">방문 주소</label>
-        <input id="visit-address" name="visitAddress" maxlength="300" value="${esc(booking?.visitAddress)}" autocomplete="street-address" required>
-        <div class="grid visit-time">
-            <div><label for="visit-date">희망 날짜</label><input id="visit-date" name="date" type="date" required value="${esc(date)}"></div>
-            <div><label for="visit-time">희망 시간 (한국 시간)</label><input id="visit-time" name="time" type="time" required value="${esc(time)}"></div>
+        ${requesting ? `<label for="${prefix}customer-name">고객명</label>
+            <input id="${prefix}customer-name" name="customerName" maxlength="100" autocomplete="name" value="${esc(booking?.customerName)}" required>
+            <label for="${prefix}customer-phone">휴대폰 번호</label>
+            <input id="${prefix}customer-phone" name="customerPhone" type="tel" autocomplete="tel" value="${esc(booking?.customerPhone)}" required>` : ''}
+        <label for="${prefix}visit-address">방문 주소 <small class="booking-address-readonly">직접 입력 불가</small></label>
+        <div class="booking-address-search-query">
+            <input id="${prefix}visit-address" name="visitAddress" maxlength="300" value="${esc(booking?.visitAddress)}"
+                readonly placeholder="검색 결과에서 주소를 선택해 주세요">
+            <button type="button" data-address-open="${addressSearchUrl}" aria-haspopup="dialog" aria-controls="booking-address-dialog">주소 검색</button>
+            <input type="hidden" name="addressSelectionToken">
         </div>
-        <label for="customer-note">요청사항 (선택)</label>
-        <textarea id="customer-note" name="customerNote" maxlength="4000">${esc(booking?.customerNote)}</textarea>
+        <label for="${prefix}visit-address-detail">상세 주소 (선택)</label>
+        <input id="${prefix}visit-address-detail" name="visitAddressDetail" maxlength="200"
+            value="${esc(booking?.visitAddressDetail)}" placeholder="동·호수, 층 등">
+        <div class="grid visit-time">
+            <div><label for="${prefix}visit-date">희망 날짜</label><input id="${prefix}visit-date" name="date" type="date" required value="${esc(date)}"></div>
+            <div><label for="${prefix}visit-time">희망 시간 (한국 시간)</label><input id="${prefix}visit-time" name="time" type="time" required value="${esc(time)}"></div>
+        </div>
+        <label for="${prefix}customer-note">요청사항 (선택)</label>
+        <textarea id="${prefix}customer-note" name="customerNote" maxlength="4000">${esc(booking?.customerNote)}</textarea>
     </fieldset>`;
 }
 
-function readBooking(form, originalItems = []) {
+function readBooking(form, originalItems = [], originalAddress) {
     const targets = [...form.querySelectorAll('[data-target-id]')];
     const error = form.querySelector('.form-error');
+    const fields = new FormData(form);
+    const address = fields.get('visitAddress').trim();
+    if (!address || (address !== originalAddress && !fields.get('addressSelectionToken'))) {
+        error.textContent = '주소 검색 결과에서 방문 주소를 선택해 주세요.';
+        form.querySelector('[data-address-open]').focus();
+        return null;
+    }
     if (!targets.length) {
         error.textContent = '작업 대상을 한 대 이상 추가해 주세요.';
         form.querySelector('.add-target').focus();
@@ -117,22 +138,23 @@ function readBooking(form, originalItems = []) {
         return null;
     }
     error.textContent = '';
-    const fields = new FormData(form);
     return {
         items: targets.map(row => {
             const id = Number(row.dataset.targetId);
             const original = originalItems.find(item => item.id === id);
-            const photos = row.querySelector('.remove-photos')?.checked ? [] : original?.photos || [];
+            const removePhotos = row.querySelector('.remove-photos')?.checked ?? false;
+            const photos = removePhotos ? [] : original?.photos || [];
             const model = row.querySelector('.item-model').value.trim();
             return {
-                id, serviceCode: row.dataset.serviceCode,
+                id, serviceCode: row.querySelector('.target-service')?.value ?? row.dataset.serviceCode,
                 label: row.querySelector('.target-label').value.trim(),
                 model,
                 quotedPrice: model === original?.model ? original.quotedPrice : null,
-                photos: [...photos, ...row.querySelector('.target-photos').files]
+                photos: [...photos, ...row.querySelector('.target-photos').files], removePhotos
             };
         }),
-        visitAddress: fields.get('visitAddress').trim(),
+        visitAddress: address,
+        visitAddressDetail: fields.get('visitAddressDetail').trim(),
         preferredVisitAt: fields.get('date') + 'T' + fields.get('time'),
         customerNote: fields.get('customerNote').trim()
     };
@@ -328,6 +350,7 @@ function renderBookingDetail(booking, editing = false) {
         <dt>희망 일정</dt><dd>${dateLabel(booking.preferredVisitAt)}</dd>
         <dt>확정 일정</dt><dd>${dateLabel(booking.confirmedVisitAt)}</dd>
         <dt>방문 주소</dt><dd>${esc(booking.visitAddress)}</dd>
+        ${booking.visitAddressDetail ? `<dt>상세 주소</dt><dd>${esc(booking.visitAddressDetail)}</dd>` : ''}
         <dt>요청사항</dt><dd>${esc(booking.customerNote) || '없음'}</dd>
     </dl>`;
     dialog.innerHTML = `{% include "customer/booking/detail.html" %}`;
@@ -356,7 +379,7 @@ function saveDemoBooking(event, receiptNo, version) {
         status.textContent = '예약이 변경되었습니다. 수정 취소 후 최신 정보를 확인해 주세요.';
         return;
     }
-    const updated = readBooking(form, booking.items);
+    const updated = readBooking(form, booking.items, booking.visitAddress);
     if (!updated) return;
     Object.assign(booking, updated, {version: version + 1});
     renderBookingResults();

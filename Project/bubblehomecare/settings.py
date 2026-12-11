@@ -81,7 +81,12 @@ BOOKING_MAX_REQUEST_BYTES = int(os.environ.get("BOOKING_MAX_REQUEST_BYTES", "105
 DATA_UPLOAD_MAX_NUMBER_FILES = int(os.environ.get("BOOKING_MAX_PARTS", "32"))
 
 TMAP_WEB_APP_KEY = os.environ.get("TMAP_WEB_APP_KEY", "").strip()
+TMAP_REST_APP_KEY = os.environ.get("TMAP_REST_APP_KEY", "").strip()
 if DEBUG and not TMAP_WEB_APP_KEY:
     local_tmap_key = BASE_DIR.parent / ".local-booking" / "tmap-web-app-key"
     if local_tmap_key.is_file():
         TMAP_WEB_APP_KEY = local_tmap_key.read_text(encoding="utf-8").strip()
+if DEBUG and not TMAP_REST_APP_KEY:
+    local_tmap_rest_key = BASE_DIR.parent / ".local-booking" / "tmap-rest-app-key"
+    if local_tmap_rest_key.is_file():
+        TMAP_REST_APP_KEY = local_tmap_rest_key.read_text(encoding="utf-8").strip()

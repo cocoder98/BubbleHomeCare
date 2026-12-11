@@ -16,6 +16,7 @@ class Booking(models.Model):
     customer_name = models.CharField(max_length=100)
     customer_phone = models.CharField(max_length=20)
     visit_address = models.CharField(max_length=300)
+    visit_address_detail = models.CharField(max_length=200, blank=True, default="", db_default="")
     preferred_visit_at = models.DateTimeField()
     confirmed_visit_at = models.DateTimeField(null=True)
     customer_note = models.TextField(null=True)
@@ -23,6 +24,10 @@ class Booking(models.Model):
     created_at = models.DateTimeField()
     idempotency_key = models.CharField(max_length=64, unique=True)
     request_fingerprint = models.CharField(max_length=64)
+
+    @property
+    def full_visit_address(self):
+        return " ".join(filter(None, (self.visit_address, self.visit_address_detail)))
 
     class Meta:
         db_table = "bookings"

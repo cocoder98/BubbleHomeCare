@@ -1,1 +1,35 @@
-${info(r)}${field('확정 견적 (원)','price',r.price,'number')}${btn('견적 확정',"updateAdminBooking('견적 확정')",true)} ${btn('예약 확정',"updateAdminBooking('예약 확정')",true)}<label for="booking-team">담당 팀</label><select id="booking-team">${dispatchTeamOptions(storedDispatchTeam(r)?.id ?? '')}</select>${btn('배정 승인',"assign()",true)} ${btn('예약 취소',"updateAdminBooking('취소')")}<p>${btn('작업 보고서 확인',"go('작업 관리')")}</p>
+<div class="dialog-header">
+    <h2 id="booking-detail-title" tabindex="-1">${editing ? '예약 수정' : '예약정보'}</h2>
+</div>
+${editing ? `<form class="booking-form dialog-content">
+    <div class="dialog-body">${adminBookingFields(booking, 'admin-edit-')}</div>
+    <div class="dialog-actions">
+        <p class="form-error admin-booking-dialog-error" data-edit-error role="alert"></p>
+        <button type="button" data-cancel>취소</button>
+        <button type="submit" class="primary">저장</button>
+    </div>
+</form>` : `<div class="booking-form dialog-content">
+    <div class="dialog-body">
+        <p><span class="tag">${esc(booking.status)}</span> <span class="admin-booking-detail-receipt">${esc(booking.receiptNo)}</span></p>
+        <fieldset>
+            <legend>작업 대상</legend>
+            <ul class="target-summary">${targetDetails(booking.items)}</ul>
+        </fieldset>
+        <fieldset>
+            <legend>방문 정보</legend>
+            <dl class="customer-details">
+                <dt>예약자</dt><dd>${esc(booking.customerName)} · ${esc(booking.customerPhone)}</dd>
+                <dt>방문 주소</dt><dd>${esc(booking.visitAddress)}</dd>
+                ${booking.visitAddressDetail ? `<dt>상세 주소</dt><dd>${esc(booking.visitAddressDetail)}</dd>` : ''}
+                <dt>희망 일정</dt><dd>${dateLabel(booking.preferredVisitAt)}</dd>
+                <dt>확정 일정</dt><dd>${dateLabel(booking.confirmedVisitAt)}</dd>
+                <dt>요청사항</dt><dd>${esc(booking.customerNote) || '없음'}</dd>
+            </dl>
+        </fieldset>
+        <p id="detail-status" role="status"></p>
+    </div>
+    <div class="dialog-actions">
+        <button type="button" data-close>닫기</button>
+        ${booking.canEdit ? '<button type="button" class="primary" data-edit>수정하기</button>' : ''}
+    </div>
+</div>`}

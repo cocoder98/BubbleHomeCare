@@ -6,21 +6,27 @@
     <title>버블홈케어 | Prototype</title>
     <style>{% include "shared/styles.css" %}
     {% include "customer/styles.css" %}
-    {% include "admin/bookings/styles.css" %}</style>
+    {% include "admin/bookings/styles.css" %}
+    {% include "admin/operations/workers.css" %}</style>
 </head>
 <body>
     {% include "shared/header.html" %}
     <div id="app"></div>
+    {% include "shared/booking-address-dialog.html" %}
     {% include "shared/footer.html" %}
     <script>
         {% include "scripts/shared.js" %}
         {% include "scripts/catalog.js" %}
         {% include "scripts/bookings.js" %}
+        {% include "scripts/booking-address.js" %}
         {% include "scripts/customer.js" %}
         {% include "scripts/dispatch-planning.js" %}
         {% include "scripts/admin.js" %}
+        {% include "scripts/admin-bookings.js" %}
+        {% include "scripts/dispatch-roster.js" %}
         {% include "scripts/worker.js" %}
 
+        initBookingAddressSearch();
         render();
         loadServices();
     </script>

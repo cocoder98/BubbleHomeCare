@@ -1,0 +1,38 @@
+<section class="card" id="admin-booking-directory" data-url="{% url 'admin_bookings' %}">
+    <div class="booking-lookup-actions">
+        <p id="admin-booking-list-status" role="status"></p>
+        <button type="button" class="primary" id="admin-booking-new" hidden>예약 추가</button>
+    </div>
+    <div class="booking-board scroll" id="admin-booking-list-results" hidden>
+        <table aria-label="전체 예약 목록">
+            <thead><tr>
+                <th scope="col">접수번호</th>
+                <th scope="col">예약자</th>
+                <th scope="col">방문 주소</th>
+                <th scope="col">작업 대상</th>
+                <th scope="col">방문 일정</th>
+                <th scope="col">진행 상태</th>
+            </tr></thead>
+            <tbody id="admin-booking-list-rows"></tbody>
+        </table>
+    </div>
+    <div class="bar" id="admin-booking-pagination" hidden>
+        <button type="button" id="admin-booking-previous">이전</button>
+        <span id="admin-booking-page"></span>
+        <button type="button" id="admin-booking-next">다음</button>
+    </div>
+    <dialog id="admin-booking-new-dialog" class="booking-dialog" aria-labelledby="admin-booking-new-title">
+        <div class="dialog-header">
+            <h2 id="admin-booking-new-title">예약 추가</h2>
+        </div>
+        <form action="{% url 'admin_add_booking' %}" method="post" class="booking-form dialog-content">
+            <div class="dialog-body">${adminBookingFields(null)}</div>
+            <div class="dialog-actions">
+                <p class="form-error admin-booking-dialog-error" id="admin-booking-new-error" role="alert"></p>
+                <button type="button" id="admin-booking-cancel">취소</button>
+                <button type="submit" class="primary" id="admin-booking-save">저장</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="admin-booking-detail-dialog" class="booking-dialog" aria-labelledby="booking-detail-title"></dialog>
+</section>

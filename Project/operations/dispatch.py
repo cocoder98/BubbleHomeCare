@@ -6,9 +6,8 @@ from django.db import transaction
 
 from bookings.models import Booking, BookingStatusHistory
 
-from .models import DispatchTeam, VisitAssignment, VisitAssignmentHistory, VisitRoute
-
-DISPATCHABLE_STATUSES = ("CONFIRMED", "ASSIGNED")
+from .models import VisitAssignment, VisitAssignmentHistory, VisitRoute
+from .roster import DISPATCHABLE_STATUSES, active_day_teams, lock_dispatch_day
 
 
 @transaction.atomic
@@ -18,13 +17,17 @@ def assign_booking_team(*, booking_id, actor, team_id=None, stop_number=None):
     if stop_number is not None and (team_id is None or not 1 <= stop_number <= 32767):
         raise ValidationError("팀을 선택하고 올바른 방문 순번을 입력해 주세요.")
 
+    pending_visit = Booking.objects.values_list("confirmed_visit_at", flat=True).get(pk=booking_id)
+    day = lock_dispatch_day(pending_visit.date()) if pending_visit else None
     booking = Booking.objects.select_for_update().get(pk=booking_id)
     validate_booking_for_dispatch(booking)
+    if day is None or day.visit_date != booking.confirmed_visit_at.date():
+        raise ValidationError("방문 날짜가 변경되었습니다. 다시 조회해 주세요.")
 
     current = VisitAssignment.objects.select_for_update().filter(booking=booking).first()
     route = None
     if team_id is not None:
-        team = DispatchTeam.objects.get(pk=team_id, is_active=True)
+        team = active_day_teams(day).get(pk=team_id)
         route, _ = VisitRoute.objects.get_or_create(team=team, visit_date=booking.confirmed_visit_at.date())
     if assignment_is_unchanged(current, route, stop_number):
         return current
@@ -70,6 +73,7 @@ def save_assignment(booking, current, route, stop_number, actor):
 
 @transaction.atomic
 def assign_bookings_for_visit(*, visit_date, assignments, actor):
+    day = lock_dispatch_day(visit_date)
     bookings = {
         booking.receipt_no: booking
         for booking in Booking.objects.select_for_update()
@@ -83,7 +87,7 @@ def assign_bookings_for_visit(*, visit_date, assignments, actor):
         .filter(booking_id__in=[booking.pk for booking in bookings.values()]).order_by("booking_id")
     }
     team_codes = {change["team"] for change in assignments.values()} - {""}
-    teams = DispatchTeam.objects.filter(code__in=team_codes, is_active=True).in_bulk(field_name="code")
+    teams = active_day_teams(day).filter(code__in=team_codes).in_bulk(field_name="code")
     if set(teams) != team_codes:
         raise ValidationError("배정 가능한 팀을 선택해 주세요.")
     routes = {
