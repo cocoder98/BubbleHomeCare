@@ -265,7 +265,7 @@ def answer_question(data, history=()):
         reply.update(answer="희망 일정으로 예약을 신청하실 수 있어요. 방문 가능 여부는 접수 후 확인해 드려요.",
                      action="booking", serviceCode=code, quantity=quantity)
     elif topic == "lookup":
-        reply.update(answer="내 예약 확인에서 접수번호와 신청 당시 연락처를 입력해 주세요. 일정 변경 가능 여부도 확인할 수 있어요.", action="lookup")
+        reply.update(answer="내 예약 찾기에서 신청 당시 이름과 휴대폰 번호를 입력해 주세요. 접수 상태에서는 수정과 취소가 가능해요.", action="lookup")
     elif topic == "estimate":
         reply.update(answer="어떤 제품을 몇 대 청소하실 예정인가요? 예를 들어 ‘벽걸이 에어컨 두 대’라고 알려주세요.", choose="estimate")
     elif topic == "guide":

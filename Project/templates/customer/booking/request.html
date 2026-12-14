@@ -1,6 +1,6 @@
 <h1>예약</h1>
-<p class="notice">예약 접수는 시연용입니다. 주소를 검색하면 검색어가 TMAP으로 전송됩니다.</p>
-<form class="card booking-form" onsubmit="submitDemoBooking(event)">
+<p class="notice">주소를 검색하면 검색어가 TMAP으로 전송됩니다.</p>
+<form class="card booking-form" onsubmit="submitCustomerBooking(event)">
     <fieldset><legend>작업 대상</legend>
         <p>청소할 제품을 한 대씩 추가해 주세요. 제품 종류를 몰라도 예약할 수 있습니다.</p>
         ${bookingTargets(selectedService ? [newBookingTarget(selectedService)] : [])}

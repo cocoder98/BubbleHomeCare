@@ -19,43 +19,14 @@ function loadAdminBookingDirectory() {
     const error = find('new-error');
     const cancel = find('cancel');
     const save = find('save');
-    const statusLabels = {
-        RECEIVED: '접수', CONFIRMED: '예약 확정', ASSIGNED: '배정 완료',
-        COMPLETED: '작업 완료', CANCELLED: '취소',
-    };
     let currentPage = 1;
     let lastPage = 1;
     let requestKey;
 
-    function bookingBody(form, booking, original) {
-        const fields = new FormData(form);
-        const body = new FormData();
-        const originalItems = new Map(original?.items.map(item => [item.id, item.recordId]));
-        const items = booking.items.map((item, index) => {
-            for (const photo of item.photos) body.append(`photos.${index}`, photo);
-            return {
-                recordId: originalItems.get(item.id), removePhotos: item.removePhotos,
-                serviceCode: item.serviceCode || null, label: item.label, modelName: item.model,
-            };
-        });
-        body.set('booking', JSON.stringify({
-            customerName: fields.get('customerName').trim(),
-            customerPhone: fields.get('customerPhone'),
-            visitAddress: booking.visitAddress,
-            visitAddressDetail: fields.get('visitAddressDetail'),
-            addressSelectionToken: fields.get('addressSelectionToken') || undefined,
-            preferredVisitAt: booking.preferredVisitAt,
-            customerNote: booking.customerNote,
-            version: original?.version,
-            items,
-        }));
-        return body;
-    }
-
     function renderDetail(data, url, editing = false, message = '') {
         const booking = {
             ...data,
-            status: statusLabels[data.status] ?? data.status,
+            status: bookingStatusLabels[data.status] ?? data.status,
             items: data.items.map(item => newBookingTarget(item.serviceCode || '', {
                 ...item,
                 photos: item.photoIds.map((_, index) => ({name: `사진 ${index + 1}`})),
@@ -63,6 +34,48 @@ function loadAdminBookingDirectory() {
         };
         detailDialog.innerHTML = `{% include "admin/bookings/detail.html" %}`;
         if (!editing) {
+            const confirmForm = detailDialog.querySelector('[data-confirm-visit]');
+            if (confirmForm) confirmForm.onsubmit = async event => {
+                event.preventDefault();
+                const body = new FormData(confirmForm);
+                body.set('version', data.version);
+                confirmForm.inert = true;
+                try {
+                    await postBooking(url + '/confirm', body);
+                    if (confirmForm.isConnected && detailDialog.open) detailDialog.close();
+                    await loadPage(currentPage, '방문 일정을 확정했습니다.');
+                } catch (error) {
+                    if (confirmForm.isConnected) detailDialog.querySelector('#detail-status').textContent = bookingMessage(error);
+                } finally {
+                    confirmForm.inert = false;
+                }
+            };
+            detailDialog.querySelectorAll('.target-summary li').forEach((row, index) => {
+                for (const [number, id] of booking.items[index].photoIds.entries()) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.textContent = '사진 ' + (number + 1) + ' 보기';
+                    button.onclick = async () => {
+                        button.disabled = true;
+                        try {
+                            const response = await fetch(url + '/photos/' + encodeURIComponent(id), {
+                                method: 'POST', headers: {'X-CSRFToken': dispatchCsrfToken()},
+                            });
+                            if (!response.ok) throw new Error();
+                            const image = new Image();
+                            image.className = 'photo-preview';
+                            image.alt = button.textContent;
+                            image.onload = image.onerror = () => URL.revokeObjectURL(image.src);
+                            image.src = URL.createObjectURL(await response.blob());
+                            button.replaceWith(image);
+                        } catch {
+                            button.textContent = '사진 다시 열기';
+                            button.disabled = false;
+                        }
+                    };
+                    row.append(button);
+                }
+            });
             detailDialog.querySelector('[data-close]').onclick = () => detailDialog.close();
             const edit = detailDialog.querySelector('[data-edit]');
             if (edit) edit.onclick = () => renderDetail(data, url, true);
@@ -158,7 +171,7 @@ function loadAdminBookingDirectory() {
                     <td class="admin-booking-wrap">${esc(booking.visitAddress)}${booking.visitAddressDetail ? `<span class="booking-meta">${esc(booking.visitAddressDetail)}</span>` : ''}</td>
                     <td class="admin-booking-wrap">${work || '미등록'}</td>
                     <td>${dateLabel(visit)}<span class="booking-meta">${booking.confirmedVisitAt ? '확정 일정' : '희망 일정'}</span></td>
-                    <td><span class="board-status${booking.confirmedVisitAt ? ' board-status-confirmed' : ''}">${esc(statusLabels[booking.status] ?? booking.status)}</span></td>
+                    <td><span class="board-status${booking.confirmedVisitAt ? ' board-status-confirmed' : ''}">${esc(bookingStatusLabels[booking.status] ?? booking.status)}</span></td>
                 </tr>`;
             }).join('');
             form.bookingServiceOptions = data.services;

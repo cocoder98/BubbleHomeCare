@@ -1,7 +1,7 @@
-<section class="card">
+<section class="card booking-receipt">
 <h1 tabindex="-1">예약 접수 완료</h1>
-<p class="notice">시연용 접수가 완료되었습니다.</p>
-<p>접수번호 <strong>${esc(receipt.receiptNo)}</strong></p>
+<p class="notice">예약 상태 · ${esc(receipt.status)}</p>
+<p>접수번호 <strong>${esc(receipt.receiptNo)}</strong> <button type="button" onclick="copyReceipt(this)">접수번호 복사</button></p>
 <ul class="target-summary">${targetDetails(receipt.items)}</ul>
 <p>방문 주소 ${esc([receipt.visitAddress, receipt.visitAddressDetail].filter(Boolean).join(' '))}</p>
 <p>희망 일정 ${dateLabel(receipt.preferredVisitAt)}</p>

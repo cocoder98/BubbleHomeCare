@@ -11,7 +11,7 @@ from django.core.paginator import Paginator
 from django.db import DatabaseError, IntegrityError, OperationalError, transaction
 from django.db.models import Prefetch, Q
 from django.db.models.deletion import ProtectedError
-from django.http import JsonResponse
+from django.http import FileResponse, JsonResponse
 from django.http.multipartparser import MultiPartParserError
 from django.utils.timezone import get_default_timezone
 from django.views.decorators.cache import never_cache
@@ -19,7 +19,8 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST, require_http_methods, require_safe
 
 from bookings.admin_edit import booking_detail, update_booking
-from bookings.models import Booking, BookingItem, Service
+from bookings.customer import change_received_status, check_customer_edit, customer_bookings, customer_detail
+from bookings.models import Booking, BookingItem, BookingItemPhoto, Service
 from bookings.services import BookingError
 from bookings.views import allow_lookup, read_booking, submit_booking
 
@@ -487,3 +488,66 @@ def configure_dispatch_day(request):
         logger.exception("Daily dispatch roster save failed")
         return JsonResponse({"message": "날짜별 팀 설정을 저장하지 못했습니다. 다시 시도해 주세요."}, status=503)
     return JsonResponse({"revision": saved_revision})
+
+
+@never_cache
+@require_POST
+@csrf_protect
+def customer_booking_action(request, action):
+    if not allow_lookup("customer:" + request.META.get("REMOTE_ADDR", "")):
+        return JsonResponse({"message": "잠시 뒤 다시 시도해 주세요."}, status=429)
+    try:
+        if action == "update":
+            payload, files = read_booking(request)
+        else:
+            if request.content_type != "application/json":
+                raise BookingError("지원하지 않는 요청 형식입니다.", 415)
+            payload = json.loads(request.body)
+        if not isinstance(payload, dict):
+            raise ValueError
+        if action == "list":
+            return JsonResponse(customer_bookings(payload))
+        number = payload.get("receiptNo")
+        if not isinstance(number, str) or not 1 <= len(number) <= 40:
+            raise ValueError
+        if action == "update":
+            detail = update_booking(number, payload, files, validate_address=validate_address_selection,
+                                    check_booking=check_customer_edit)
+        else:
+            detail = change_received_status(number, payload)
+        return JsonResponse(customer_detail(detail))
+    except BookingError as error:
+        return JsonResponse({"message": str(error)}, status=error.status)
+    except (ValueError, SuspiciousOperation, MultiPartParserError):
+        return JsonResponse({"message": "예약 내용을 확인해 주세요."}, status=400)
+    except DatabaseError:
+        logger.exception("Customer booking operation failed")
+        return JsonResponse({"message": "예약을 처리하지 못했습니다. 다시 조회해 주세요."}, status=503)
+
+
+@never_cache
+@require_POST
+@csrf_protect
+def confirm_booking(request, receipt_no):
+    try:
+        detail = change_received_status(receipt_no, request.POST, confirm=True)
+        return JsonResponse(detail)
+    except BookingError as error:
+        return JsonResponse({"message": str(error)}, status=error.status)
+    except DatabaseError:
+        logger.exception("Booking confirmation failed")
+        return JsonResponse({"message": "예약을 다시 조회해 주세요."}, status=503)
+
+
+@never_cache
+@require_POST
+@csrf_protect
+def booking_photo(request, receipt_no, photo_id):
+    photo = BookingItemPhoto.objects.filter(pk=photo_id, booking_item__booking__receipt_no=receipt_no).first()
+    if photo:
+        try:
+            return FileResponse((settings.BOOKING_PHOTO_DIR / photo.storage_key).open("rb"),
+                                content_type=photo.content_type)
+        except OSError:
+            pass
+    return JsonResponse({"message": "사진을 열 수 없습니다."}, status=404)

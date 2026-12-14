@@ -37,7 +37,7 @@ def booking_detail(booking):
     return detail
 
 
-def update_booking(receipt_no, payload, files, *, validate_address):
+def update_booking(receipt_no, payload, files, *, validate_address, check_booking=None):
     updated = normalize_booking(payload)
     if len(updated["items"]) > MAX_BOOKING_TARGETS or any("quantity" in item for item in updated["items"]):
         raise BookingError("작업 대상을 한 대씩 최대 100대까지 입력해 주세요.")
@@ -47,6 +47,8 @@ def update_booking(receipt_no, payload, files, *, validate_address):
     try:
         with transaction.atomic():
             booking = Booking.objects.select_for_update().filter(receipt_no=receipt_no).first()
+            if check_booking:
+                check_booking(booking, payload)
             if booking is None:
                 raise BookingError("예약을 찾을 수 없습니다.", 404)
             if payload.get("version") != booking_detail(booking)["version"]:

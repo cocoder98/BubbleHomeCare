@@ -46,6 +46,89 @@ class BookingTests(TestCase):
             REMOTE_ADDR=address,
         )
 
+    def customer_list(self, **changes):
+        identity = {key: self.payload[key] for key in ("customerName", "customerPhone")}
+        return self.client.post("/api/bookings/list", {**identity, **changes}, content_type="application/json")
+
+    @override_settings(BOOKING_LOOKUP_MAX_PER_MINUTE=100)
+    def test_customer_directory_edit_and_cancel(self):
+        number = self.book(photo=self.png()).json()["receiptNo"]
+        self.book("second")
+        self.assertEqual(self.customer_list(customerName="다른 고객").status_code, 404)
+        self.assertEqual(self.customer_list(customerPhone="01011112222").status_code, 404)
+        rows = self.customer_list().json()["bookings"]
+        self.assertEqual(len(rows), 2)
+        row = next(entry for entry in rows if entry["receiptNo"] == number)
+        self.assertNotIn("customerPhone", row)
+        self.assertNotIn("photoIds", row["items"][0])
+        self.assertEqual(row["items"][0]["photoCount"], 1)
+        payload = {**row, "customerPhone": self.payload["customerPhone"], "customerNote": "수정"}
+        payload["items"][0]["modelName"] = "ABC"
+
+        def edit(**changes):
+            return self.client.post("/api/bookings/update", {"booking": json.dumps({**payload, **changes})})
+
+        self.assertEqual(edit(customerName="다른 고객").status_code, 404)
+        self.assertEqual(edit(visitAddress="미검증 주소").status_code, 400)
+        changed = edit().json()
+        self.assertEqual(changed["items"][0]["model"], "ABC")
+        self.assertEqual(changed["items"][0]["photoCount"], 1)
+        self.assertEqual(edit().status_code, 409)
+        admin = self.client.get("/api/admin/bookings/" + number).json()
+        self.assertEqual(admin["customerNote"], "수정")
+        photo_id = admin["items"][0]["photoIds"][0]
+        photo = self.client.post(f"/api/admin/bookings/{number}/photos/{photo_id}")
+        self.assertEqual(b"".join(photo.streaming_content), self.png())
+        photo.close()
+
+        def cancel(**changes):
+            return self.client.post("/api/bookings/cancel", {**payload, **changes}, content_type="application/json")
+
+        self.assertEqual(cancel(customerPhone="01011112222").status_code, 404)
+        self.assertEqual(cancel().status_code, 409)
+        for _ in range(2):
+            self.assertEqual(cancel(version=changed["version"]).json()["status"], "CANCELLED")
+        self.assertEqual(edit().status_code, 409)
+        self.assertEqual(BookingStatusHistory.objects.filter(new_status="CANCELLED").count(), 1)
+        statuses = {row["receiptNo"]: row["status"] for row in self.client.get("/api/admin/bookings").json()["bookings"]}
+        self.assertEqual(statuses[number], "CANCELLED")
+
+    @override_settings(BOOKING_LOOKUP_MAX_PER_MINUTE=100)
+    def test_confirmed_visit_visible_and_locked(self):
+        number = self.book().json()["receiptNo"]
+        row = self.customer_list().json()["bookings"][0]
+        visit = "2027-01-15T12:30"
+        for _ in range(2):
+            response = self.client.post(f"/api/admin/bookings/{number}/confirm",
+                                        {"version": row["version"], "confirmedVisitAt": visit})
+            self.assertEqual(response.json()["status"], "CONFIRMED")
+        self.assertEqual(BookingStatusHistory.objects.filter(new_status="CONFIRMED").count(), 1)
+        current = self.customer_list().json()["bookings"][0]
+        self.assertEqual(current["confirmedVisitAt"], visit)
+        current["customerPhone"] = self.payload["customerPhone"]
+        self.assertEqual(self.client.post("/api/bookings/cancel", current, content_type="application/json").status_code, 409)
+        self.assertEqual(self.client.post("/api/bookings/update", {"booking": json.dumps(current)}).status_code, 409)
+
+    @override_settings(BOOKING_LOOKUP_MAX_PER_MINUTE=100)
+    def test_customer_change_cannot_target_another_booking(self):
+        self.book()
+        self.payload["customerName"] = "다른 고객"
+        number = self.book("other").json()["receiptNo"]
+        row, = self.customer_list().json()["bookings"]
+        self.assertEqual(row["receiptNo"], number)
+        forged = {**row, "customerName": "예약 고객", "customerPhone": self.payload["customerPhone"]}
+        self.assertEqual(self.client.post("/api/bookings/update", {"booking": json.dumps(forged)}).status_code, 404)
+        self.assertEqual(self.client.post("/api/bookings/cancel", forged, content_type="application/json").status_code, 404)
+        self.assertEqual(Booking.objects.filter(status="RECEIVED").count(), 2)
+
+    @override_settings(BOOKING_LOOKUP_MAX_PER_MINUTE=1)
+    def test_customer_directory_rate_limit(self):
+        identity = {"customerName": "고객", "customerPhone": "01011112222"}
+        for expected in (404, 429):
+            response = self.client.post("/api/bookings/list", identity, content_type="application/json",
+                                        REMOTE_ADDR="192.0.2.90")
+            self.assertEqual(response.status_code, expected)
+
     def png(self):
         content = BytesIO()
         Image.new("RGB", (1, 1)).save(content, "PNG")
