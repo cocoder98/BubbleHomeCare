@@ -79,7 +79,6 @@ class BookingTests(TestCase):
         photo_id = admin["items"][0]["photoIds"][0]
         photo = self.client.post(f"/api/admin/bookings/{number}/photos/{photo_id}")
         self.assertEqual(b"".join(photo.streaming_content), self.png())
-        photo.close()
 
         def cancel(**changes):
             return self.client.post("/api/bookings/cancel", {**payload, **changes}, content_type="application/json")
