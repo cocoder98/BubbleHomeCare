@@ -9,6 +9,9 @@ function admin() {
             return `{% include "admin/bookings/list.html" %}`;
         case '상담 관리':
             return card('상담 등록', `{% include "admin/support/consultations.html" %}`);
+        case '챗봇 관리':
+            queueMicrotask(loadChatAdmin);
+            return `{% include "admin/support/chat.html" %}`;
         case '녹음 파일 관리':
             return card('전화 상담 녹음', `{% include "admin/support/recordings.html" %}`);
         case 'AI 상담 분석':

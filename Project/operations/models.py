@@ -1,5 +1,43 @@
 from django.conf import settings
 from django.db import models
+from uuid import uuid4
+
+
+class ChatServiceGuide(models.Model):
+    service = models.OneToOneField("bookings.Service", on_delete=models.CASCADE)
+    scope = models.TextField(max_length=1000)
+    preparation = models.TextField(max_length=1000)
+    reference_price = models.TextField(max_length=1000, blank=True)
+    starting_price = models.PositiveIntegerField(null=True, blank=True)
+    starting_price_condition = models.CharField(max_length=100, blank=True)
+    price_variants = models.JSONField(default=list, blank=True)
+
+
+class ChatFAQ(models.Model):
+    question = models.CharField(max_length=200)
+    alternatives = models.TextField(max_length=1000, blank=True)
+    answer = models.TextField(max_length=2000)
+    is_published = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class ChatConversation(models.Model):
+    token = models.UUIDField(default=uuid4, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ChatQuestion(models.Model):
+    class Result(models.TextChoices):
+        ANSWERED = "answered", "답변 완료"
+        UNANSWERED = "unanswered", "등록 정보 없음"
+
+    request_id = models.UUIDField(unique=True)
+    conversation = models.ForeignKey(ChatConversation, null=True, on_delete=models.PROTECT, related_name="questions")
+    question = models.CharField(max_length=500)
+    topic = models.CharField(max_length=20)
+    result = models.CharField(max_length=12, choices=Result.choices)
+    reply = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
 
 class ChecklistItem(models.Model):

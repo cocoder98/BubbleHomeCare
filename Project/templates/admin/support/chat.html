@@ -1,0 +1,11 @@
+<section class="chat-admin">
+    <nav class="chat-admin-tabs" aria-label="챗봇 관리">
+        <button type="button" data-tab="unanswered" onclick="showChatAdmin(this.dataset.tab)">미답변 질문</button>
+        <button type="button" data-tab="questions" onclick="showChatAdmin(this.dataset.tab)">질문 기록</button>
+        <button type="button" data-tab="faqs" onclick="showChatAdmin(this.dataset.tab)">FAQ 관리</button>
+        <button type="button" data-tab="guides" onclick="showChatAdmin(this.dataset.tab)">서비스 안내</button>
+    </nav>
+    <p id="chat-provider"></p>
+    <p id="chat-admin-status" role="status">챗봇 데이터를 불러오는 중입니다.</p>
+    <div id="chat-admin-content"></div>
+</section>

@@ -4,11 +4,11 @@ Django가 `Project/templates/BubbleHomeCare.html`을 첫 화면으로 제공하�
 
 ## 데이터베이스 ERD
 
-[ERDCloud 다이어그램](https://www.erdcloud.com/d/WN8byJHx7ujWXREDS)에서 테이블과 관계를 확인할 수 있습니다. [MySQL SQL 내보내기](docs/schema/erdcloud-mysql.sql)에는 테이블 34개와 외래 키 47개가 포함되어 있습니다.
+[ERDCloud 다이어그램](https://www.erdcloud.com/d/WN8byJHx7ujWXREDS)에 챗봇 테이블과 대화–질문 관계를 추가했습니다. 서비스–챗봇 안내 관계까지 포함한 최신 챗봇 구조는 [챗봇 ERD](docs/schema/chatbot-erd.md)에 정리되어 있습니다. [MySQL SQL 내보내기](docs/schema/erdcloud-mysql.sql)에는 전체 테이블 41개와 외래 키 53개가 포함되어 있습니다.
 
 테이블별 역할, 저장 정보, 연결 관계와 주요 제약은 [데이터베이스 테이블 안내](docs/schema/table-guide.md)에 정리되어 있습니다.
 
-SQL 파일은 스키마 참고용입니다. ERDCloud 내보내기에는 `UNIQUE`, `CHECK`, `UNSIGNED`, `AUTO_INCREMENT`가 빠져 있으므로 실제 DB 구축에는 Django 마이그레이션을 사용합니다.
+SQL 파일은 스키마 참고용입니다. 일부 제약과 초기 데이터는 Django 마이그레이션에서 관리하므로 실제 DB 구축에는 `manage.py migrate`를 사용합니다.
 
 화면 템플릿은 `Project/templates` 안에서 고객(`customer`), 관리자(`admin`), 기사(`worker`)와 공통 요소(`shared`)로 나뉩니다. 화면을 표시하고 폼을 처리하는 JavaScript는 `scripts`에 있습니다.
 
@@ -39,6 +39,31 @@ python3 -m venv .venv
 3. `BOOKING_DB_NAME`, `BOOKING_DB_HOST`, `BOOKING_DB_PORT`, `BOOKING_DB_USER`, `BOOKING_DB_PASSWORD`를 기존 MySQL 연결과 동일하게 설정합니다. `BOOKING_PHOTO_DIR`에는 **기존 사진 디렉터리의 절대 경로**를 지정합니다. 기존 `BOOKING_DB_URL` 변수는 새 연결 설정으로 바꿉니다.
 4. Flyway가 만든 기존 테이블 5개(`services`, `bookings`, `booking_items`, `booking_item_photos`, `booking_status_history`)가 모두 있는지 확인한 후 `.venv/bin/python manage.py migrate --fake-initial`을 실행합니다. 처음 사용하는 빈 MySQL 스키마에는 `manage.py migrate`를 실행합니다.
 5. 기존 접수번호와 연락처로 조회하고 신규 예약을 테스트합니다.
+
+## 로컬 챗봇 실행 (8002번 포트)
+
+**챗봇 기능을 확인하려면 [http://127.0.0.1:8002/](http://127.0.0.1:8002/)로 이동해 `상담`을 선택합니다.** 관리자 기능은 **관리자(데모) → 챗봇 관리**에서 확인할 수 있습니다.
+
+Windows PowerShell에서 저장소 루트를 기준으로 실행합니다. 규칙 모드와 화면을 검증할 때는 익명 질문 기록과 FAQ도 로컬 DB에 저장됩니다.
+
+```powershell
+cd Project
+.\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8002
+```
+
+실제 OpenAI 답변을 검증하려면 실행 중인 8002번 서버를 종료하고, 같은 PowerShell에서 아래 명령으로 다시 실행합니다. API 키는 이 터미널의 환경변수로만 설정합니다.
+
+```powershell
+$env:OPENAI_API_KEY = Read-Host 'OpenAI API key' -MaskInput
+.\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8002
+```
+
+기본 모델은 `gpt-5.4-mini`이며 `OPENAI_CHAT_MODEL` 환경변수로 바꿀 수 있습니다. 자유 입력은 최근 대화, 게시 FAQ, 고객 서비스 안내를 근거로 처리합니다. 단가와 예상가는 Django에서 계산합니다. 키 미설정, API 오류 또는 연락처·주소가 감지된 질문은 로컬 규칙으로 처리합니다.
+
+**챗봇 관리 → 질문 기록**에서 브라우저 세션별 대화와 당시 답변을 볼 수 있습니다. **미답변 질문**에서 작성한 FAQ를 게시하면 이후 질문에 적용됩니다. 상담 전화번호를 정하면 서버 실행 전에 `CHAT_SUPPORT_PHONE`에 설정합니다. 번호가 있으면 근거가 부족한 답변에 전화 버튼을 표시합니다.
+
+챗봇 API는 현재 로컬 개발 서버에서만 열립니다. 각 작업자의 로컬 FAQ, 질문 기록, OpenAI 키는 각자 사용하는 DB와 실행 환경에서 관리합니다.
 
 ## EC2 배포 설정
 

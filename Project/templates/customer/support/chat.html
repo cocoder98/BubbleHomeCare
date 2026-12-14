@@ -1,14 +1,22 @@
-<h1>상담</h1>
-<section class="card">
-    <h2>상담 챗봇</h2>
-    <p>자주 묻는 질문을 선택하거나 메시지를 입력하세요. 전체 주소나 연락처는 입력하지 마세요.</p>
-    <div class="customer-actions">${Object.keys(answers).map(topic => `<button onclick="chatSend(this.textContent)">${topic}</button>`).join('')}</div>
-    <div id="chat-log" role="log" aria-label="상담 메시지"></div>
-    <form onsubmit="event.preventDefault();chatSend(val('message'))">
-        <label for="message">문의 내용</label><input id="message" maxlength="500" required autocomplete="off">
-        <div class="customer-actions"><button type="button" onclick="go('예약 목록')">예약 목록</button><button class="primary">전송</button></div>
-    </form>
-</section>
-<section class="card" id="direct-support">
-    <h2>상담원 연결</h2><p>상담 채널과 운영 시간은 확정 후 안내합니다.</p><button disabled>상담원 연결</button>
+<section class="chat-panel" aria-labelledby="chat-title">
+    <header class="chat-header">
+        <span class="chat-mark" aria-hidden="true">✦</span>
+        <div><h1 id="chat-title">버블홈케어 상담</h1><p>에어컨 · 세탁기 방문 청소</p></div>
+    </header>
+    <div class="chat-body">
+        <p class="chat-bubble">안녕하세요! 비용이나 방문 준비처럼 궁금한 내용을 편하게 물어보세요.</p>
+        <div class="chat-choices" aria-label="바로가기">
+            <button type="button" onclick="chatChoose('estimate')">예상 비용 <span aria-hidden="true">→</span></button>
+            <button type="button" onclick="chatChoose('guide')">청소 범위·방문 준비 <span aria-hidden="true">→</span></button>
+            <button type="button" onclick="chatSend({topic:'booking', question:'예약 신청'}, null, true)">예약 신청 <span aria-hidden="true">→</span></button>
+        </div>
+        <div id="chat-picker"></div>
+        <div id="chat-log" role="log" aria-label="상담 메시지"></div>
+        <p id="chat-status" role="status"></p>
+        <form class="chat-composer" onsubmit="sendChatMessage(event)">
+            <input name="question" aria-label="문의 내용" placeholder="예: 벽걸이 에어컨 두 대면 얼마예요?" maxlength="500" required autocomplete="off">
+            <button class="primary">보내기</button>
+        </form>
+        <p class="chat-hint">상담 문의는 기록됩니다. 전체 주소나 연락처는 입력하지 마세요.</p>
+    </div>
 </section>

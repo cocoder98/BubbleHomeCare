@@ -6,6 +6,12 @@ let serviceOptions = [
 ];
 
 async function loadServices() {
+    chatRequest(chatApi).then(result => {
+        applyChatGuides(result.guides);
+        if (role === 'customer' && ['홈', '서비스 설명'].includes(page)) render();
+    }).catch(() => {
+        // The previous catalog is available when the local chatbot is disabled.
+    });
     try {
         const response = await fetch('/api/services');
         if (!response.ok) return;
@@ -23,6 +29,13 @@ async function loadServices() {
     }
 }
 
+function applyChatGuides(guides) {
+    serviceOptions = serviceOptions.map(service => {
+        const guide = guides.find(entry => entry.code === service.code);
+        return guide ? {...service, scope: guide.scope, prep: guide.preparation, basePrice: guide.basePrice} : service;
+    });
+}
+
 function servicePrice(service) {
     return service?.basePrice == null ? '상담 후 안내' : money(service.basePrice);
 }
@@ -34,9 +47,20 @@ function showService(code) {
     section?.scrollIntoView({block: 'start'});
 }
 
-function startBooking(code) {
+function startBooking(code, quantity = 1, visit = {}, variant = '') {
     if (bookingBusy) return;
     selectedService = code;
     receipt = null;
     go('예약');
+    const form = document.querySelector('.booking-form');
+    if (!form) return;
+    if (visit.date) form.elements.date.value = visit.date;
+    if (visit.time) form.elements.time.value = visit.time;
+    const targets = form.querySelector('.booking-targets');
+    if (code && targets) {
+        if (variant) targets.querySelector('.target-label').value = variant;
+        for (let number = 2; number <= quantity; number++) {
+            targets.insertAdjacentHTML('beforeend', bookingTarget(newBookingTarget(code, {label: variant}), number));
+        }
+    }
 }

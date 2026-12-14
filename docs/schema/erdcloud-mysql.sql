@@ -774,3 +774,49 @@ ALTER TABLE `work_cases` ADD CONSTRAINT `FK_auth_user_TO_work_cases_1` FOREIGN K
 REFERENCES `auth_user` (
 	`id`
 );
+
+-- Chatbot schema (Django operations.0006 through operations.0009)
+
+CREATE TABLE `operations_chatserviceguide` (
+	`id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+	`service_id` BIGINT NOT NULL UNIQUE,
+	`scope` LONGTEXT NOT NULL,
+	`preparation` LONGTEXT NOT NULL,
+	`reference_price` LONGTEXT NOT NULL,
+	`starting_price` INT UNSIGNED NULL,
+	`starting_price_condition` VARCHAR(100) NOT NULL,
+	`price_variants` JSON NOT NULL
+);
+
+CREATE TABLE `operations_chatconversation` (
+	`id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+	`token` CHAR(32) NOT NULL UNIQUE,
+	`created_at` DATETIME(6) NOT NULL
+);
+
+CREATE TABLE `operations_chatquestion` (
+	`id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+	`request_id` CHAR(32) NOT NULL UNIQUE,
+	`conversation_id` BIGINT NULL,
+	`question` VARCHAR(500) NOT NULL,
+	`topic` VARCHAR(20) NOT NULL,
+	`result` VARCHAR(12) NOT NULL,
+	`reply` JSON NOT NULL,
+	`created_at` DATETIME(6) NOT NULL,
+	INDEX `idx_chatquestion_created_at` (`created_at`)
+);
+
+CREATE TABLE `operations_chatfaq` (
+	`id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+	`question` VARCHAR(200) NOT NULL,
+	`alternatives` LONGTEXT NOT NULL,
+	`answer` LONGTEXT NOT NULL,
+	`is_published` BOOLEAN NOT NULL,
+	`updated_at` DATETIME(6) NOT NULL
+);
+
+ALTER TABLE `operations_chatserviceguide`
+	ADD CONSTRAINT `FK_chatserviceguide_services` FOREIGN KEY (`service_id`) REFERENCES `services` (`id`);
+
+ALTER TABLE `operations_chatquestion`
+	ADD CONSTRAINT `FK_chatquestion_chatconversation` FOREIGN KEY (`conversation_id`) REFERENCES `operations_chatconversation` (`id`);

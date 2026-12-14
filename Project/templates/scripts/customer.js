@@ -9,30 +9,13 @@ function customer() {
         case '예약 목록':
             return `{% include "customer/booking/lookup.html" %}`;
         case '상담':
+            queueMicrotask(loadChatHistory);
             return `{% include "customer/support/chat.html" %}`;
         case '작업 전후':
             return `{% include "customer/support/gallery.html" %}`;
         default:
             return `{% include "customer/home.html" %}`;
     }
-}
-
-const answers = {
-    '가격': '확정된 단가는 서비스 설명에서 확인할 수 있습니다.',
-    '청소 범위': '제품별 청소 범위는 서비스 설명에 나와 있습니다.',
-    '준비 사항': '제품 주변에 작업 공간을 확보해 주세요. 제품별 준비 사항은 서비스 설명에서 확인할 수 있습니다.',
-    '예약 변경': '예약 목록에서 본인 확인 후 접수 상태의 예약을 변경할 수 있습니다. 확정된 일정은 상담이 필요합니다.'
-};
-
-function chatSend(message) {
-    const question = message.trim();
-    if (!question) return;
-    const answer = Object.entries(answers).find(([topic]) => question.includes(topic))?.[1];
-    const log = document.getElementById('chat-log');
-    log.insertAdjacentHTML('beforeend', `<p><strong>고객</strong> ${esc(question)}</p>
-        <p><strong>버블홈케어</strong> ${answer || '상담원 연결 안내를 확인해 주세요.'}
-        ${answer ? '' : '<a href="#direct-support">상담원 연결</a>'}</p>`);
-    document.getElementById('message').value = '';
 }
 
 function preview(input, id) {

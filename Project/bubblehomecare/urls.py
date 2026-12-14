@@ -9,6 +9,7 @@ from django.views.generic import TemplateView
 
 from bookings import views
 from operations import views as operations_views
+from operations import chat as chat_views
 
 home = ensure_csrf_cookie(TemplateView.as_view(template_name="BubbleHomeCare.html"))
 
@@ -26,6 +27,8 @@ urlpatterns = [
     path("BubbleHomeCare.html", home),
     path("dispatch-map/", dispatch_map, name="dispatch_map"),
     path("api/services", views.services, name="services"),
+    path("api/chat", chat_views.chat, name="chat"),
+    path("api/admin/chat", chat_views.chat_admin, name="chat_admin"),
     path("api/bookings", views.book, name="book"),
     path("api/bookings/lookup", views.lookup, name="lookup"),
     path("api/bookings/address-search", operations_views.customer_booking_address_search, name="customer_booking_address_search"),

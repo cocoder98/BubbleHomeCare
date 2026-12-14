@@ -6,6 +6,9 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
+OPENAI_CHAT_MODEL = os.environ.get("OPENAI_CHAT_MODEL", "gpt-5.4-mini").strip() or "gpt-5.4-mini"
+CHAT_SUPPORT_PHONE = os.environ.get("CHAT_SUPPORT_PHONE", "").strip()
 if DEBUG:
     SECRET_KEY = "django-insecure-local-development-only"
 else:
