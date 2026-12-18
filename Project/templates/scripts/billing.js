@@ -164,6 +164,8 @@ function initBilling() {
     const form = document.getElementById('billing-search');
     const panel = document.getElementById('billing-list');
     if (!form) return;
+    form.elements.q.value = dashboardReceipt;
+    dashboardReceipt = '';
     let request = 0;
     async function load(pageNumber) {
         const current = ++request;
@@ -176,6 +178,7 @@ function initBilling() {
             panel.innerHTML = data.bookings.map(bill => `<details><summary>${esc(billingTitle(bill))}</summary>
                 <div class="billing"></div></details>`).join('') || '<p>조회된 예약이 없습니다.</p>';
             panel.querySelectorAll('.billing').forEach((node,i)=>renderBill(node,data.bookings[i]));
+            if (data.bookings.length === 1 && form.elements.q.value) panel.querySelector('details').open = true;
             panel.insertAdjacentHTML('beforeend',`<p><button data-prev ${data.page<=1?'disabled':''}>이전</button>
                 ${data.page} / ${data.pages} <button data-next ${data.page>=data.pages?'disabled':''}>다음</button></p>`);
             panel.querySelector('[data-prev]').onclick = () => load(data.page-1);

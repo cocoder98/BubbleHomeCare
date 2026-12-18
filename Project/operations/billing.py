@@ -84,6 +84,11 @@ def history(booking):
     return rows
 
 
+def outstanding(status, total, paid):
+    # A refund reverses a sale without creating new debt.
+    return max(0, (total or 0) - paid) if status in PAYABLE else 0
+
+
 def billing_data(booking, public=False):
     rows = history(booking)
     quote = getattr(booking, "quote", None)
@@ -98,8 +103,7 @@ def billing_data(booking, public=False):
         if row["kind"] == "REFUND":
             refunds += row["amount"]
             payments[row["details"]["payment"]]["refundable"] -= row["amount"]
-    # Refunds reverse a sale, not a new debt. Only uncollected charges remain due.
-    due = max(0, (total or 0) - paid) if booking.status in PAYABLE else 0
+    due = outstanding(booking.status, total, paid)
     if refunds:
         state = "전액 환불" if paid == refunds else "부분 환불"
     elif paid:

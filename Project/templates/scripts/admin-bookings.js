@@ -130,17 +130,17 @@ function loadAdminBookingDirectory() {
         };
     }
 
-    async function openDetail(trigger) {
-        const url = directory.dataset.url + '/' + encodeURIComponent(trigger.dataset.receipt);
-        trigger.disabled = true;
+    async function openDetail(trigger, receipt = trigger.dataset.receipt) {
+        const url = directory.dataset.url + '/' + encodeURIComponent(receipt);
+        if (trigger) trigger.disabled = true;
         try {
             const response = await fetch(url);
             const data = await response.json();
             if (!response.ok) throw new Error(data.message);
-            if (!trigger.isConnected || detailDialog.open) return;
+            if (!directory.isConnected || (trigger && !trigger.isConnected) || detailDialog.open) return;
             detailDialog.onclose = () => {
                 [...rows.querySelectorAll('[data-receipt]')]
-                    .find(button => button.dataset.receipt === trigger.dataset.receipt)?.focus();
+                    .find(button => button.dataset.receipt === receipt)?.focus();
             };
             detailDialog.showModal();
             renderDetail(data, url);
@@ -148,7 +148,7 @@ function loadAdminBookingDirectory() {
             status.textContent = err instanceof SyntaxError ? '예약 정보를 불러오지 못했습니다.'
                 : err.message || '예약 정보를 불러오지 못했습니다.';
         } finally {
-            trigger.disabled = false;
+            if (trigger) trigger.disabled = false;
         }
     }
 
@@ -245,5 +245,11 @@ function loadAdminBookingDirectory() {
         }
     };
 
-    return loadPage(1);
+    const requested = dashboardReceipt;
+    dashboardReceipt = '';
+    return loadPage(1).then(() => {
+        if (!requested || !directory.isConnected) return;
+        const trigger = [...rows.querySelectorAll('[data-receipt]')].find(b => b.dataset.receipt === requested);
+        return openDetail(trigger, requested);
+    });
 }

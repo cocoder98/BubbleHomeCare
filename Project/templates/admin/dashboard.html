@@ -1,1 +1,7 @@
-<div class="grid">${[['전체 예약',data.length],['미배정',data.filter(x=>!storedDispatchTeam(x)).length],['작업 완료',data.filter(x=>x.status==='작업 완료').length],['결제 완료',money(data.filter(x=>x.pay==='결제 완료').reduce((a,x)=>a+x.price,0))]].map(([k,v])=>card(k,`<div class="metric">${v}</div>`)).join('')}</div>${card('최근 예약',table(data))}
+<section class="analytics" id="dashboard">
+    <div class="stats-tools">
+        <strong data-date>오늘의 운영 현황</strong>
+        <button type="button" onclick="loadDashboard()">새로고침</button>
+    </div>
+    <div data-stats role="status">예약과 결제 내역을 조회하고 있습니다.</div>
+</section>

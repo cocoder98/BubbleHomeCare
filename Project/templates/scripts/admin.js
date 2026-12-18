@@ -2,6 +2,7 @@ function admin() {
     const r = current();
     switch (page) {
         case '대시보드':
+            queueMicrotask(loadDashboard);
             return `{% include "admin/dashboard.html" %}`;
         case '예약 목록':
             return `{% include "admin/bookings/directory.html" %}`;
@@ -33,7 +34,8 @@ function admin() {
             queueMicrotask(initBilling);
             return card('견적 및 결제 관리', `{% include "admin/billing/payments.html" %}`);
         case '매출 분석':
-            return card('결제 완료 매출', `{% include "admin/billing/revenue.html" %}`);
+            queueMicrotask(initRevenue);
+            return `{% include "admin/billing/revenue.html" %}`;
         default:
             return card('알림 및 설정', `{% include "admin/settings.html" %}`);
     }

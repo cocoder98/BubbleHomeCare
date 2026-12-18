@@ -1,1 +1,19 @@
-<div class="metric">${money(data.filter(x=>x.pay==='결제 완료').reduce((a,x)=>a+x.price,0))}</div>${table(data.filter(x=>x.pay==='결제 완료'))}
+<section class="analytics" id="revenue">
+    <form class="card" id="sales-filter">
+        <div class="period-options">
+            <button type="button" data-range="today">오늘</button>
+            <button type="button" data-range="week">최근 7일</button>
+            <button type="button" data-range="month">이번 달</button>
+            <button type="button" data-range="previous">지난달</button>
+            <button type="button" data-range="year">올해</button>
+        </div>
+        <div class="stats-tools">
+            <label>시작일<input type="date" name="start" required></label>
+            <label>종료일<input type="date" name="end" required></label>
+            <label>집계 단위<select name="period"><option value="day">일별</option><option value="month">월별</option></select></label>
+            <button class="primary">조회</button>
+        </div>
+        <small>한국 시간 기준 · 한 번에 최대 366일 · 수납과 환불을 각각 거래일에 반영합니다.</small>
+    </form>
+    <div data-stats aria-live="polite"></div>
+</section>

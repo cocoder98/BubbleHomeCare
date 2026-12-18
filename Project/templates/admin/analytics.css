@@ -1,0 +1,53 @@
+.analytics { --ink:#163452; --blue:#235fca; --mint:#087c70; --red:#b14140; color:var(--ink); font-variant-numeric:tabular-nums; }
+.analytics .stats-tools,.analytics .stats-title,.analytics .period-options { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.analytics .stats-tools { justify-content:space-between; margin-bottom:14px; }
+.analytics .stats-title { justify-content:space-between; margin-bottom:12px; }
+.analytics .stats-title h3 { margin:0; }
+.analytics button { padding:8px 12px; font-size:14px; }
+.analytics .period-options button[aria-pressed=true] { color:white; background:var(--blue); }
+.analytics form .stats-tools { align-items:end; justify-content:start; }
+.analytics form label { flex:1; min-width:135px; margin-bottom:0; font-size:13px; }
+.analytics form :is(input,select) { margin-top:4px; padding:9px; min-height:42px; min-width:0; }
+.analytics form .primary { min-height:42px; padding-inline:22px; }
+.analytics .stats-tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:16px; }
+.analytics .stats-tile { min-width:0; text-align:left; padding:18px; border:1px solid #dce6f2; background:white; border-radius:15px; }
+.analytics .stats-tile strong { display:block; font-size:clamp(18px,1.9vw,30px); letter-spacing:-.055em; margin:7px 0; overflow-wrap:anywhere; }
+.analytics .stats-tile:first-child { background:linear-gradient(125deg,#15365f,#2059ac); color:white; border:0; }
+.analytics .stats-tile:first-child small { color:#d6eaff; }
+.analytics .stats-tile small { display:block; font-size:12px; }
+.analytics .stats-columns { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr); gap:16px; }
+.analytics .card { min-width:0; }
+.analytics .stats-link { background:none; padding:2px 0; font-weight:600; color:var(--blue); text-align:left; }
+.analytics .stats-item { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #e3ecf6; padding:10px 0; gap:10px; }
+.analytics .stats-item:last-child { border:0; }
+.analytics .stats-item strong { overflow-wrap:anywhere; }
+.analytics .stats-item small { display:block; }
+.analytics .stats-item b { flex-shrink:0; }
+.analytics .stats-line { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.analytics .debit { color:var(--red); }
+.analytics .credit { color:var(--mint); }
+.analytics td,.analytics th { padding:10px 8px; font-size:14px; }
+.analytics .amounts :is(td,th):not(:first-child) { text-align:right; }
+.analytics .stats-chart { display:flex; height:174px; margin:16px 0 10px; overflow-x:auto; gap:4px; padding:0 2px 5px; }
+.analytics .stats-bar { position:relative; flex:1 0 38px; background:none; border-radius:5px; padding:0; }
+.analytics .stats-bar:hover,.analytics .stats-bar[aria-pressed=true] { background:#edf4ff; }
+.analytics .stats-bar i { position:absolute; left:19%; width:62%; border-radius:4px; background:#3273ce; }
+.analytics .stats-bar i.loss { background:#c95554; }
+.analytics .stats-bar::before { content:""; position:absolute; top:var(--zero); left:0; right:0; border-top:1px solid #adc0d4; }
+.analytics .stats-bar small { position:absolute; bottom:0; left:0; right:0; font-size:11px; }
+.analytics .readout { font-size:13px; padding:10px; border-radius:10px; background:#f1f6fb; }
+.analytics .stats-pager { display:flex; gap:12px; align-items:center; justify-content:center; margin-top:16px; }
+.analytics button:disabled { opacity:.45; cursor:default; }
+.analytics details summary { cursor:pointer; font-weight:600; margin:12px 0; }
+@media(max-width:1120px){
+    .analytics .stats-columns { grid-template-columns:minmax(0,1fr); gap:0; }
+    .analytics .stats-tiles { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:580px){
+    .analytics .stats-tiles { gap:8px; }
+    .analytics .stats-tile { padding:12px; }
+    .analytics .card { padding:14px; }
+    .analytics .stats-tools label { flex-basis:40%; }
+    .analytics .period-options { gap:4px; }
+    .analytics .period-options button { font-size:12px; padding:8px; }
+}

@@ -16,6 +16,7 @@
     .worker-visits [role=alert] { color:#aa251e; }
     {% include "worker/jobs/reports.css" %}
     {% include "admin/billing/billing.css" %}
+    {% include "admin/analytics.css" %}
     </style>
 </head>
 <body>
@@ -37,6 +38,7 @@
         {% include "scripts/worker.js" %}
         {% include "scripts/reports.js" %}
         {% include "scripts/billing.js" %}
+        {% include "scripts/analytics.js" %}
 
         initBookingAddressSearch();
         render();
