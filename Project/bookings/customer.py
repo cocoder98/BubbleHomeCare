@@ -30,7 +30,11 @@ def customer_bookings(payload):
     name, phone = identity(payload)
     bookings = Booking.objects.filter(customer_name=name, customer_phone=phone).order_by("-created_at", "-pk")
     # MySQL collations can match names that are not identical.
-    results = [customer_detail(booking_detail(row)) for row in bookings
+    from operations.billing import billing_data
+    from operations.reports import customer_result
+
+    results = [{**customer_detail(booking_detail(row)), "billing": billing_data(row, public=True),
+                "result": customer_result(row)} for row in bookings
                if (row.customer_name, row.customer_phone) == (name, phone)]
     if not results:
         raise BookingError("일치하는 예약이 없습니다.", 404)

@@ -15,6 +15,7 @@
     .worker-visits button { min-height:44px; margin:6px 0; }
     .worker-visits [role=alert] { color:#aa251e; }
     {% include "worker/jobs/reports.css" %}
+    {% include "admin/billing/billing.css" %}
     </style>
 </head>
 <body>
@@ -35,6 +36,7 @@
         {% include "scripts/dispatch-roster.js" %}
         {% include "scripts/worker.js" %}
         {% include "scripts/reports.js" %}
+        {% include "scripts/billing.js" %}
 
         initBookingAddressSearch();
         render();

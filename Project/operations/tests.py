@@ -303,6 +303,9 @@ class OperationsTests(TestCase):
         BookingItem.objects.create(booking=first, service=Service.objects.get(code="AC_WALL"))
         payload["version"] = self.client.post(schedule, fields).json()["visits"][0]["version"]
         for status in ("EN_ROUTE", "ARRIVED", "IN_PROGRESS", "COMPLETED"):
+            if status == "IN_PROGRESS":
+                self.assertEqual(advance(status).status_code, 409)
+                Quote.objects.create(booking=first, amount=70000, confirmed_by=self.manager, confirmed_at=self.visit)
             if status == "COMPLETED":
                 payload["revision"] = 0
                 self.assertEqual(advance(status).status_code, 409)

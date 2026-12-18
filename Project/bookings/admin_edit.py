@@ -51,6 +51,8 @@ def update_booking(receipt_no, payload, files, *, validate_address, check_bookin
                 check_booking(booking, payload)
             if booking is None:
                 raise BookingError("예약을 찾을 수 없습니다.", 404)
+            if hasattr(booking, "quote"):
+                raise BookingError("견적 확정 후에는 예약 품목을 변경할 수 없습니다.", 409)
             if hasattr(booking, "job_report"):
                 raise BookingError("작업을 시작한 예약은 수정할 수 없습니다.", 409)
             if payload.get("version") != booking_detail(booking)["version"]:

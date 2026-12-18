@@ -6,22 +6,12 @@ let workerSaving = false;
 const reportPages = ['작업 체크리스트', '작업 사진', '작업 보고서'];
 
 function worker() {
-    if (['기사 선택', '오늘의 일정', '내 일정', '작업 상세', '길 안내', ...reportPages].includes(page)) {
+    if (['기사 선택', '오늘의 일정', '내 일정', '작업 상세', '길 안내', '결제 확인', ...reportPages].includes(page)) {
         if (page === '오늘의 일정' || !workerDate) workerDate = dispatchToday();
         queueMicrotask(loadWorker);
         return `<section id="visits" class="worker-visits" aria-live="polite">일정을 불러오는 중입니다.</section>`;
     }
-    return '<p class="notice">시연 화면입니다. 실제 배정과 작업 기록에 반영되지 않습니다.</p>' + workerDemo();
-}
-
-function workerDemo() {
-    const r = current();
-    switch (page) {
-        case '제품 매뉴얼':
-            return manual();
-        default:
-            return card('결제 확인', `{% include "worker/payment.html" %}`);
-    }
+    return manual();
 }
 
 function workerFields(extra = {}) {
@@ -56,7 +46,7 @@ async function loadWorker() {
         if (!panel.isConnected) return;
         const results = panel.querySelector('[data-schedule]');
         const visit = visits.find(v => v.receiptNo === workerReceipt);
-        const details = page === '작업 상세' || page === '길 안내' || reportPages.includes(page);
+        const details = page === '결제 확인' || page === '작업 상세' || page === '길 안내' || reportPages.includes(page);
         const leader = String(crew[0]?.id) === workerId;
         const heading = team ? `<div class="card"><strong>${esc(team)} · ${visits.length}건</strong>
             <p>${crew.map((t,i) => esc(t.display_name) + (i ? '' : ' (대표)')).join(' · ')}</p>
@@ -65,9 +55,16 @@ async function loadWorker() {
             results.innerHTML = heading + `{% include "worker/schedule.html" %}`;
             results.querySelectorAll('[data-open-visit]').forEach(button => button.onclick = () => {
                 workerReceipt = button.dataset.openVisit;
-                if (reportPages.includes(page)) render();
+                if (page === '결제 확인' || reportPages.includes(page)) render();
                 else go('작업 상세');
             });
+            return;
+        }
+        if (page === '결제 확인') {
+            const bill = await postBooking('/api/worker/billing', workerFields({receipt:visit.receiptNo}));
+            if (!panel.isConnected) return;
+            results.innerHTML = `{% include "worker/payment.html" %}`;
+            renderBill(results.querySelector('.billing'), bill, {visit, leader});
             return;
         }
         if (reportPages.includes(page)) {

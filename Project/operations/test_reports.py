@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
@@ -10,7 +11,7 @@ from PIL import Image
 
 from bookings.models import Booking, Service
 from .dispatch import assign_booking_team
-from .models import DispatchDay, DispatchDayTeam, DispatchTeam, JobPhoto, Technician
+from .models import Quote, DispatchDay, DispatchDayTeam, DispatchTeam, JobPhoto, Technician
 
 
 @override_settings(DEBUG=True)
@@ -40,6 +41,7 @@ class FieldReportTests(TestCase):
         assign_booking_team(booking_id=self.booking.pk, actor=manager, team_id=team.pk, stop_number=1)
         self.fields = dict(date=str(visit.date()), technician=lead.pk, team=team.pk, receipt="field-001")
         self.fields["version"] = self.post("schedule").json()["visits"][0]["version"]
+        Quote.objects.create(booking=self.booking, amount=170000, confirmed_by=manager, confirmed_at=visit)
         for status in ("EN_ROUTE", "ARRIVED", "IN_PROGRESS"):
             self.fields["version"] = self.post("status", status=status).json()["version"]
         self.fields["revision"] = 0
@@ -126,3 +128,36 @@ class FieldReportTests(TestCase):
             self.draft.update({f"outcome.{key}": "UNABLE", f"notes.{key}": "접근 불가", f"checks.{key}": []})
         self.save(**{k: v for k, v in self.files().items() if k.startswith("BEFORE.")})
         self.assertEqual(self.finish().json()["status"], "UNABLE")
+
+    def test_customer_public_result_does_not_include_internal_data(self):
+        identity = {"customerName": "가상 예약", "customerPhone": "01000000000"}
+        def lookup():
+            return self.client.post("/api/bookings/list", identity, content_type="application/json",
+                                    REMOTE_ADDR="192.0.2.75").json()["bookings"][0]
+        target = self.targets[0]["id"]
+        self.save(**self.files(), **{"publicNotes": "공개 안내", f"publishNew.BEFORE.{target}": "on",
+                                    f"notes.{target}": "내부 메모"})
+        self.assertIsNone(lookup()["result"])
+        self.assertEqual(self.finish().status_code, 200)
+        result = lookup()
+        self.assertNotIn("내부 메모", str(result))
+        self.assertNotIn("세척 확인", str(result))
+        self.assertNotIn("history", result["billing"])
+        self.assertEqual(result["result"]["notes"], "공개 안내")
+        photos = result["result"]["targets"][0]["photos"]
+        self.assertEqual(len(photos), 1)
+        self.assertEqual(photos[0]["stage"], "BEFORE")
+        def download(**changes):
+            return self.client.post("/api/bookings/result-photo",
+                                    {**identity, "receiptNo": "field-001", "key": photos[0]["key"], **changes},
+                                    content_type="application/json", REMOTE_ADDR="192.0.2.75")
+        self.assertEqual(download(customerPhone="01011111111").status_code, 404)
+        self.assertEqual(download(key="unknown").status_code, 404)
+        self.assertTrue(b"".join(download().streaming_content))
+
+    def test_worker_billing_permissions(self):
+        bill = self.post("billing").json()
+        entry = {"key": "worker-billing", "kind": "QUOTE", "version": bill["version"], "prices": [70000, 100000]}
+        self.assertEqual(self.post("bill", technician=self.member, entry=json.dumps(entry)).status_code, 403)
+        self.assertEqual(self.post("bill", entry=json.dumps(entry)).status_code, 200)
+        self.assertEqual(self.post("bill", entry=json.dumps({"kind": "REFUND", "key": "test-refund"})).status_code, 403)

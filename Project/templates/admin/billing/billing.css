@@ -1,0 +1,14 @@
+#billing-search { display:flex; gap:12px; align-items:end; flex-wrap:wrap; }
+#billing-list details { padding:14px 0; border-bottom:1px solid #cedbe5; }
+#billing-list summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; }
+.billing { max-width:760px; overflow-wrap:anywhere; }
+.billing .bill-totals { padding:16px; background:#eff6ff; border-radius:12px; margin:14px 0; }
+.billing .bill-line { display:flex; justify-content:space-between; gap:12px; margin:6px 0; }
+.billing .bill-line b { white-space:nowrap; }
+.billing form { margin:14px 0; padding:12px; border:1px solid #d7e2ed; border-radius:12px; }
+.billing label { display:block; margin:10px 0; }
+.billing button { margin:6px 4px 6px 0; }
+.billing [role=alert] { color:#a22929; }
+.billing .bill-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.billing img { width:100%; display:block; }
+.billing .bill-history { padding:12px 0; border-top:1px solid #d7e2ed; }

@@ -14,7 +14,9 @@
         <label>특이사항 · 미완료 사유<textarea maxlength="4000" name="notes.${target.id}">${esc(target.notes)}</textarea></label>`
         : `<p><strong>${jobOutcomes[target.outcome] || '미입력'}</strong></p><p class="job-notes">${esc(target.notes || '특이사항 없음')}</p>`}
     </fieldset>`).join('')}
-    ${editable ? `<label>예약 전체 작업 내용<textarea name="notes" maxlength="4000" placeholder="진행한 작업과 확인 결과를 작성해 주세요.">${esc(report.notes)}</textarea></label>
+    ${editable ? `<label>고객 공개용 작업 안내 (선택)<textarea name="publicNotes" maxlength="4000">${esc(report.publicNotes)}</textarea></label>`
+        : `<p>고객 공개용 안내 · ${esc(report.publicNotes || '없음')}</p>`}
+    ${editable ? `<label>예약 전체 작업 내용 (내부용)<textarea name="notes" maxlength="4000" placeholder="진행한 작업과 확인 결과를 작성해 주세요.">${esc(report.notes)}</textarea></label>
         <div class="job-actions"><button type="submit">임시 저장</button><button type="submit" class="primary" data-finish>저장 후 작업 종료</button></div>`
         : `<strong>작업 내용</strong><p class="job-notes">${esc(report.notes || '미입력')}</p>`}
     <p role="alert"></p>

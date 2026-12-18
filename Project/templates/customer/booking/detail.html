@@ -11,6 +11,7 @@ ${editing ? `<form class="dialog-content">
     <div class="customer-actions dialog-actions"><button type="button" data-cancel>수정 취소</button><button class="primary">변경 저장</button></div>
 </form>` : `<div class="dialog-content">
     <div class="dialog-body">${detail}
+        <div class="billing" data-public-bill>${customerBill(booking)}</div>
         <p>${canEdit ? '고객명·휴대폰 번호 변경은 상담으로 문의해 주세요.' : '확정된 일정이나 예약 정보를 변경하려면 상담으로 문의해 주세요.'}</p>
         <p id="detail-status" role="status"></p>
     </div>

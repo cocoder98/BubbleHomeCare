@@ -1,1 +1,6 @@
-${table(data)}${info(r)}${select('결제 수단','method',['현장 카드','계좌이체','온라인 PG'],r.method)}${btn('결제 완료 기록',"current().method=val('method');update('pay','결제 완료')",true)} ${btn('환불 기록',"update('pay','환불')")}<p class="muted">실제 결제 및 환불은 발생하지 않습니다.</p>
+<form id="billing-search">
+    <label>예약자 또는 접수번호<input type="search" name="q" maxlength="100"></label>
+    <button class="primary">검색</button>
+</form>
+<p>실제 수납·환불이 끝난 후 기록하세요. 이 화면에서 돈이 이동하지 않습니다.</p>
+<div id="billing-list" aria-live="polite"></div>

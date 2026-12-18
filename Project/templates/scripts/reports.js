@@ -66,7 +66,7 @@ async function loadVisitReport(results, visit, leader) {
     bindJobPhotos(form, report);
     if (!editable) return;
     form.querySelectorAll('input[type=file]').forEach(input => input.onchange = () => {
-        input.nextElementSibling.replaceChildren(...Array.from(input.files, file => jobImage(file, file.name)));
+        input.parentElement.querySelector('[data-preview]').replaceChildren(...Array.from(input.files, file => jobImage(file, file.name)));
     });
     if (page === '작업 사진') form.querySelector('.job-images')?.scrollIntoView();
     form.onsubmit = async event => {

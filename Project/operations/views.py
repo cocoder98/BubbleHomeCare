@@ -19,12 +19,14 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST, require_http_methods, require_safe
 
 from bookings.admin_edit import booking_detail, update_booking
-from bookings.customer import change_received_status, check_customer_edit, customer_bookings, customer_detail
+from bookings.customer import check_owner, change_received_status, check_customer_edit, customer_bookings, customer_detail
 from bookings.models import Booking, BookingItem, BookingItemPhoto, Service
 from bookings.services import BookingError
 from bookings.views import allow_lookup, read_booking, submit_booking
 
 from .dispatch import assign_bookings_for_visit
+from .reports import customer_photo
+from .billing import billing_data
 from .models import DispatchDay, DispatchDayTeam, DispatchTeam, Technician, VisitAssignment
 from .roster import DISPATCHABLE_STATUSES, active_day_teams, day_member_ids, save_daily_roster
 from .tmap import ADDRESS_SELECTION_SALT, search_addresses, selected_address
@@ -138,7 +140,10 @@ def manage_booking(request, receipt_no):
             if not booking:
                 return JsonResponse({"message": "예약을 찾을 수 없습니다."}, status=404)
             detail = booking_detail(booking)
-        detail["canEdit"] = not Booking.objects.filter(receipt_no=receipt_no, job_report__isnull=False).exists()
+            detail["billing"] = billing_data(booking, public=True)
+        detail["canEdit"] = Booking.objects.filter(
+            receipt_no=receipt_no, job_report__isnull=True, quote__isnull=True,
+        ).exists()
         existing_codes = {item["serviceCode"] for item in detail["items"] if item["serviceCode"]}
         detail["services"] = list(Service.objects.filter(Q(is_active=True) | Q(code__in=existing_codes))
                                   .order_by("name", "code").values("code", "name"))
@@ -268,6 +273,8 @@ def order_data(booking):
     payment_status = "미결제"
     if payment:
         payment_status = "환불 완료" if hasattr(payment, "refund") else "결제 완료"
+    if booking.billing_entries.filter(kind="PAY").exists():
+        payment_status = billing_data(booking, public=True)["state"]
     items = [
         {"label": item.label or (item.service.name if item.service else "서비스 미지정"),
          "model": item.model_name}
@@ -487,7 +494,8 @@ def configure_dispatch_day(request):
 @require_POST
 @csrf_protect
 def customer_booking_action(request, action):
-    if not allow_lookup("customer:" + request.META.get("REMOTE_ADDR", "")):
+    bucket = "result-photo:" if action == "result-photo" else "customer:"
+    if not allow_lookup(bucket + request.META.get("REMOTE_ADDR", "")):
         return JsonResponse({"message": "잠시 뒤 다시 시도해 주세요."}, status=429)
     try:
         if action == "update":
@@ -503,6 +511,10 @@ def customer_booking_action(request, action):
         number = payload.get("receiptNo")
         if not isinstance(number, str) or not 1 <= len(number) <= 40:
             raise ValueError
+        if action == "result-photo":
+            booking = Booking.objects.filter(receipt_no=number).first()
+            check_owner(booking, payload)
+            return customer_photo(booking, payload.get("key"))
         if action == "update":
             detail = update_booking(number, payload, files, validate_address=validate_address_selection,
                                     check_booking=check_customer_edit)

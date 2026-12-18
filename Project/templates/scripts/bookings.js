@@ -270,7 +270,8 @@ function leaveCustomerPage() {
 function customerBooking(data) {
     return {
         ...data, status: bookingStatusLabels[data.status] || data.status,
-        items: data.items.map(item => newBookingTarget(item.serviceCode, {
+        items: data.items.map((item, index) => newBookingTarget(item.serviceCode, {
+            quotedPrice: data.billing?.quote.products?.[index]?.price,
             ...item, photos: Array.from({length: item.photoCount}, (_, i) => ({name: '사진 ' + (i + 1)})),
         })),
     };
@@ -375,6 +376,7 @@ function renderBookingDetail(booking, editing = false) {
         <dt>요청사항</dt><dd>${esc(booking.customerNote) || '없음'}</dd>
     </dl>`;
     dialog.innerHTML = `{% include "customer/booking/detail.html" %}`;
+    if (!editing) bindCustomerPhotos(dialog, booking);
     dialog.querySelector('[data-close]').onclick = () => dialog.close();
     dialog.querySelector('[data-edit]')?.addEventListener('click', () => renderBookingDetail(booking, true));
     dialog.querySelector('[data-cancel]')?.addEventListener('click', () => renderBookingDetail(booking));

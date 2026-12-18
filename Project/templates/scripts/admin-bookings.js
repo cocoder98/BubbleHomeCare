@@ -27,7 +27,8 @@ function loadAdminBookingDirectory() {
         const booking = {
             ...data,
             status: bookingStatusLabels[data.status] ?? data.status,
-            items: data.items.map(item => newBookingTarget(item.serviceCode || '', {
+            items: data.items.map((item, index) => newBookingTarget(item.serviceCode || '', {
+                quotedPrice: data.billing?.quote.products?.[index]?.price,
                 ...item,
                 photos: item.photoIds.map((_, index) => ({name: `사진 ${index + 1}`})),
             })),

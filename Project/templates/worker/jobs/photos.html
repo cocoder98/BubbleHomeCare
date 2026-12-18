@@ -4,8 +4,11 @@
         const photos = target.photos.filter(p => p.stage === stage);
         return `<div><strong>${label} · ${photos.length}장</strong>
             ${photos.map((photo,i) => `<div><button type="button" data-job-photo="${photo.id}">${label} 사진 ${i+1} 보기</button>
-                ${editable ? `<label><input type="checkbox" name="remove.${target.id}" value="${photo.id}"> 삭제</label>` : ''}</div>`).join('')}
+                ${editable ? `<label><input type="checkbox" name="remove.${target.id}" value="${photo.id}"> 삭제</label>
+                <label><input type="checkbox" name="publish.${target.id}" value="${photo.id}" ${photo.public ? 'checked' : ''}> 고객 공개</label>`
+                : (photo.public ? '고객 공개' : '내부용')}</div>`).join('')}
             ${editable ? `<input type="file" aria-label="${label} 사진 추가" name="${stage}.${target.id}" accept="image/jpeg,image/png" multiple>
+                <label><input type="checkbox" name="publishNew.${stage}.${target.id}"> 새로 선택한 ${label} 사진 고객 공개</label>
                 <div data-preview></div>` : ''}
         </div>`;
     }).join('')}

@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from django.conf import settings
+from django.utils.crypto import salted_hmac
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import FileResponse, JsonResponse
@@ -51,14 +52,14 @@ def report_data(report):
         targets.append({
             "id": target.pk, "title": title or "서비스 미지정", "checks": target.checklist,
             "outcome": target.outcome, "notes": target.notes,
-            "photos": [{"id": p.pk, "stage": p.stage} for p in target.photos.all()],
+            "photos": [{"id": p.pk, "stage": p.stage, "public": p.is_public} for p in target.photos.all()],
         })
     return {
         "receipt": report.booking.receipt_no, "customer": report.booking.customer_name,
         "technician": report.technician.display_name, "revision": report.revision,
         "started": report.started_at.isoformat(timespec="seconds") + "Z",
         "completed": report.completed_at.isoformat(timespec="seconds") + "Z" if report.completed_at else None,
-        "outcome": report.outcome, "notes": report.notes, "targets": targets,
+        "outcome": report.outcome, "notes": report.notes, "publicNotes": report.public_notes, "targets": targets,
     }
 
 
@@ -78,6 +79,8 @@ def save_draft(report, request, created_files):
     fields = request.POST
     check_revision(report, fields)
     report.notes = notes(fields, "notes")
+    if "publicNotes" in fields:
+        report.public_notes = notes(fields, "publicNotes")
     removed = []
     targets = list(report.targets.order_by("pk"))
     allowed = {f"{stage}.{t.pk}" for t in targets for stage in STAGES}
@@ -100,6 +103,11 @@ def save_draft(report, request, created_files):
             if str(photo.pk) in remove_ids:
                 removed.append(settings.BOOKING_PHOTO_DIR / photo.storage_key)
                 photo.delete()
+            elif "publicNotes" in fields:
+                publish = str(photo.pk) in fields.getlist(f"publish.{key}")
+                if publish != photo.is_public:
+                    photo.is_public = publish
+                    photo.save(update_fields=["is_public"])
         for stage in STAGES:
             existing = set(target.photos.filter(stage=stage).values_list("digest", flat=True))
             try:
@@ -114,11 +122,12 @@ def save_draft(report, request, created_files):
                 storage_key = save_photo(upload, created_files)
                 JobPhoto.objects.create(
                     report=report, target=target, stage=stage, digest=upload.digest, storage_key=storage_key,
+                    is_public=fields.get(f"publishNew.{stage}.{key}") == "on",
                     content_type=upload.content_type, file_size_bytes=len(upload.content), created_at=now(),
                 )
                 existing.add(upload.digest)
     report.revision += 1
-    report.save(update_fields=["notes", "revision"])
+    report.save(update_fields=["notes", "public_notes", "revision"])
     transaction.on_commit(lambda: clean_up_photos(removed), robust=True)
 
 
@@ -181,3 +190,31 @@ def admin_photo(request, receipt_no, photo_id):
     if not settings.DEBUG or not 0 < photo_id < 2**63:
         return JsonResponse({"message": "작업 사진을 열 수 없습니다."}, status=404)
     return photo_response(receipt_no, photo_id)
+
+
+def public_photo_key(photo):
+    return salted_hmac("customer-job-photo", photo.storage_key, algorithm="sha256").hexdigest()
+
+
+def customer_result(booking):
+    report = getattr(booking, "job_report", None)
+    if not report or not report.completed_at:
+        return None
+    return {
+        "completed": report.completed_at.isoformat(timespec="seconds") + "Z",
+        "notes": report.public_notes,
+        "targets": [{
+            "outcome": target.outcome,
+            "photos": [{"stage": p.stage, "key": public_photo_key(p)}
+                       for p in target.photos.all() if p.is_public],
+        } for target in report.targets.prefetch_related("photos").order_by("booking_item_id")],
+    }
+
+
+def customer_photo(booking, key):
+    photos = JobPhoto.objects.filter(report__booking=booking, report__completed_at__isnull=False,
+                                     target__isnull=False, is_public=True)
+    for photo in photos:
+        if public_photo_key(photo) == key:
+            return photo_response(booking.receipt_no, photo.pk)
+    raise BookingError("공개된 작업 사진을 찾을 수 없습니다.", 404)

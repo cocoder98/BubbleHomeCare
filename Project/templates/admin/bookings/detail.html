@@ -26,6 +26,7 @@ ${editing ? `<form class="booking-form dialog-content">
                 <dt>요청사항</dt><dd>${esc(booking.customerNote) || '없음'}</dd>
             </dl>
         </fieldset>
+        ${data.billing?.total ? `<div class="billing">${billTotals(data.billing)}</div>` : ''}
         ${data.status === 'RECEIVED' ? `<form data-confirm-visit>
             <label>방문 확정 일시 (한국 시간)<input type="datetime-local" name="confirmedVisitAt" required value="${esc(data.preferredVisitAt)}"></label>
             <button type="submit" class="primary">일정 확정</button>

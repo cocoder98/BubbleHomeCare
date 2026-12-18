@@ -92,6 +92,7 @@ class ConsultationAnalysis(models.Model):
 
 
 class JobReport(models.Model):
+    public_notes = models.TextField(blank=True)
     revision = models.PositiveIntegerField(default=0)
     outcome = models.CharField(max_length=16, blank=True)
     started_at = models.DateTimeField()
@@ -119,6 +120,7 @@ class JobTarget(models.Model):
 
 
 class JobPhoto(models.Model):
+    is_public = models.BooleanField(default=False)
     target = models.ForeignKey(JobTarget, on_delete=models.PROTECT, null=True, related_name="photos")
     digest = models.CharField(max_length=64, blank=True)
     stage = models.CharField(choices=[('BEFORE', '작업 전'), ('AFTER', '작업 후')], max_length=6)
@@ -203,6 +205,26 @@ class Quote(models.Model):
 
     class Meta:
         db_table = 'booking_quotes'
+
+
+class BillingEntry(models.Model):
+    booking = models.ForeignKey("bookings.Booking", related_name="billing_entries", on_delete=models.PROTECT)
+    kind = models.CharField(max_length=8, choices=[("QUOTE", "견적"), ("PAY", "수납"), ("REFUND", "환불")])
+    amount = models.PositiveIntegerField()
+    method = models.CharField(max_length=8, blank=True)
+    details = models.JSONField(default=dict)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    actor_label = models.CharField(max_length=120)
+    created_at = models.DateTimeField()
+    request_key = models.CharField(max_length=64)
+    fingerprint = models.CharField(max_length=64)
+
+    class Meta:
+        db_table = "billing_entries"
+        constraints = [
+            models.UniqueConstraint(fields=["booking", "request_key"], name="unique_booking_billing_request"),
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="billing_positive_amount"),
+        ]
 
 
 class StaffPreference(models.Model):

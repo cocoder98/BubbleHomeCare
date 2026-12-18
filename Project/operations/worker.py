@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime, timezone
 from hashlib import sha256
 
@@ -13,6 +14,7 @@ from bookings.admin_edit import booking_detail
 from bookings.models import Booking, BookingStatusHistory
 from bookings.services import BookingError
 from bookings.photos import clean_up_photos
+from .billing import billing_data, record_entry
 from .reports import finish_report, photo_response, report_data, save_draft, start_report
 
 from .models import DispatchDay, JobPhoto, Technician
@@ -65,7 +67,7 @@ def worker_request(request, action, created_files):
     technician = int(fields["technician"])
     if not 0 < technician < 2**63 or not 1000 <= visit_date.year <= 9998:
         raise ValueError
-    changing = action in ("status", "save-report")
+    changing = action in ("status", "save-report", "bill")
     day = lock_dispatch_day(visit_date) if changing else DispatchDay.objects.filter(visit_date=visit_date).first()
     team, crew = worker_team(day, visit_date, technician)
     if not team and action == "schedule":
@@ -89,6 +91,8 @@ def worker_request(request, action, created_files):
     booking = visits.filter(receipt_no=fields["receipt"]).first()
     if not booking:
         raise missing
+    if action == "billing":
+        return JsonResponse(billing_data(booking))
     if action == "report":
         report = getattr(booking, "job_report", None)
         if not report and leader and booking.status == "IN_PROGRESS":
@@ -106,6 +110,8 @@ def worker_request(request, action, created_files):
         raise BookingError("대표 기사만 작업 상태를 변경할 수 있습니다.", 403)
     if int(fields["team"]) != team.pk:
         raise missing
+    if action == "bill":
+        return JsonResponse(record_entry(booking, json.loads(fields["entry"]), Technician.objects.get(pk=technician)))
     if action == "save-report":
         if booking.status != "IN_PROGRESS" or fields["version"] != visit_version(booking_detail(booking), booking.assignment):
             raise BookingError("작업 중인 최신 예약에서만 저장할 수 있습니다.", 409)
@@ -120,6 +126,8 @@ def worker_request(request, action, created_files):
         if target != next_status(booking.status) or fields["version"] != version:
             raise BookingError("예약이 변경되었거나 작업 순서가 다릅니다. 일정을 새로고침해 주세요.", 409)
         if target == "IN_PROGRESS":
+            if not hasattr(booking, "quote"):
+                raise BookingError("최종 견적을 먼저 확정해 주세요.", 409)
             start_report(booking, technician)
         if target == "COMPLETED":
             target = finish_report(start_report(booking, technician), fields)

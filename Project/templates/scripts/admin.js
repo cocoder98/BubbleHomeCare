@@ -30,7 +30,8 @@ function admin() {
             queueMicrotask(() => loadJobReports());
             return card('작업 보고서', `{% include "admin/operations/jobs.html" %}`);
         case '결제 관리':
-            return card('결제 기록', `{% include "admin/billing/payments.html" %}`);
+            queueMicrotask(initBilling);
+            return card('견적 및 결제 관리', `{% include "admin/billing/payments.html" %}`);
         case '매출 분석':
             return card('결제 완료 매출', `{% include "admin/billing/revenue.html" %}`);
         default:
