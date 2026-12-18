@@ -4,5 +4,5 @@ ${visits.map(v => `<article class="card">
     <h2>${v.sequence ? v.sequence + '번째 방문' : '순서 미지정'} · ${esc(v.confirmedVisitAt.slice(11))}</h2>
     <strong>${esc(v.customerName)} · ${v.items.length}대</strong>
     <p>${esc(v.visitAddress)}</p>
-    <button class="primary" data-open-visit="${esc(v.receiptNo)}">작업 상세</button>
+    <button class="primary" data-open-visit="${esc(v.receiptNo)}">${reportPages.includes(page) ? esc(page) : '작업 상세'}</button>
 </article>`).join('') || card('방문 일정 없음',team ? '이 날짜에 배정된 방문이 없습니다.' : '이 날짜에 소속된 팀이 없습니다.')}
