@@ -1,1 +1,21 @@
-<label>작업 내용 및 특이사항</label><textarea id="report">${esc(r.report)}</textarea><p>체크리스트 ${r.checks.length}/4 · 사진 ${r.photos}장</p>${btn('작업 완료 등록',"finish()",true)}
+<div class="job-record">
+    <p><strong>${esc(report.customer)} · ${esc(report.technician)} 기사</strong></p>
+    <p>시작 ${jobTime(report.started)}<br>종료 ${jobTime(report.completed)}</p>
+    <p class="tag">${esc(jobOutcomes[report.outcome] || (report.completed ? '작업 종료' : '작성 중'))}</p>
+    ${editable ? '<p>정상 완료는 모든 체크와 전후 사진이 필요합니다. 부분 완료는 사유와 전후 사진, 작업 불가는 사유와 작업 전 사진을 남겨 주세요.</p>' : ''}
+    ${report.targets.map((target,i) => `<fieldset>
+        <legend>${i+1}. ${esc(target.title)}</legend>
+        {% include "worker/jobs/checklist.html" %}
+        {% include "worker/jobs/photos.html" %}
+        ${editable ? `<label>제품 작업 결과<select name="outcome.${target.id}">
+            <option value="">결과 선택</option>
+            ${Object.entries(jobOutcomes).map(([code,label]) => `<option value="${code}" ${target.outcome===code?'selected':''}>${label}</option>`).join('')}
+        </select></label>
+        <label>특이사항 · 미완료 사유<textarea maxlength="4000" name="notes.${target.id}">${esc(target.notes)}</textarea></label>`
+        : `<p><strong>${jobOutcomes[target.outcome] || '미입력'}</strong></p><p class="job-notes">${esc(target.notes || '특이사항 없음')}</p>`}
+    </fieldset>`).join('')}
+    ${editable ? `<label>예약 전체 작업 내용<textarea name="notes" maxlength="4000" placeholder="진행한 작업과 확인 결과를 작성해 주세요.">${esc(report.notes)}</textarea></label>
+        <div class="job-actions"><button type="submit">임시 저장</button><button type="submit" class="primary" data-finish>저장 후 작업 종료</button></div>`
+        : `<strong>작업 내용</strong><p class="job-notes">${esc(report.notes || '미입력')}</p>`}
+    <p role="alert"></p>
+</div>

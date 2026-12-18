@@ -4,7 +4,9 @@
     <a href="tel:${esc(visit.customerPhone)}">${esc(visit.customerPhone)} 전화</a>
     <p>요청사항 · ${esc(visit.customerNote || '없음')}</p>
     <span class="tag">${esc(bookingStatusLabels[visit.status])}</span>
-    ${visit.next ? `<button class="primary" data-advance>${({EN_ROUTE:'출발', ARRIVED:'도착 확인', IN_PROGRESS:'작업 시작', COMPLETED:'작업 완료'})[visit.next]}</button>`
+    ${['IN_PROGRESS','COMPLETED','PARTIAL','UNABLE'].includes(visit.status)
+        ? btn(visit.status === 'IN_PROGRESS' ? '체크리스트 · 사진 · 보고서' : '작업 보고서 보기', "go('작업 보고서')", true)
+        : visit.next ? `<button class="primary" data-advance>${({EN_ROUTE:'출발', ARRIVED:'도착 확인', IN_PROGRESS:'작업 시작', COMPLETED:'작업 완료'})[visit.next]}</button>`
         : !leader ? '<p>대표 기사만 상태를 변경할 수 있습니다.</p>' : ''}
     <p role="alert"></p>
 </section>

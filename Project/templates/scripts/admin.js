@@ -27,6 +27,7 @@ function admin() {
         case '기사 관리':
             return card('기사 목록', `{% include "admin/operations/workers.html" %}`);
         case '작업 관리':
+            queueMicrotask(() => loadJobReports());
             return card('작업 보고서', `{% include "admin/operations/jobs.html" %}`);
         case '결제 관리':
             return card('결제 기록', `{% include "admin/billing/payments.html" %}`);

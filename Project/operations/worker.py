@@ -12,8 +12,10 @@ from django.views.decorators.http import require_POST
 from bookings.admin_edit import booking_detail
 from bookings.models import Booking, BookingStatusHistory
 from bookings.services import BookingError
+from bookings.photos import clean_up_photos
+from .reports import finish_report, photo_response, report_data, save_draft, start_report
 
-from .models import DispatchDay, Technician
+from .models import DispatchDay, JobPhoto, Technician
 from .roster import FIELD_STATUSES, active_day_teams, day_member_ids, lock_dispatch_day
 from .views import booking_photo
 
@@ -30,6 +32,8 @@ def worker_team(day, visit_date, technician):
 
 
 def next_status(status):
+    if status in ("PARTIAL", "UNABLE", "COMPLETED"):
+        return None
     index = FIELD_STATUSES.index(status)
     return FIELD_STATUSES[index + 1] if index + 1 < len(FIELD_STATUSES) else None
 
@@ -52,7 +56,7 @@ def visit_data(booking, leader):
 
 
 @transaction.atomic
-def worker_request(request, action):
+def worker_request(request, action, created_files):
     if action == "technicians":
         return JsonResponse({"technicians": list(Technician.objects.order_by("display_name", "pk")
                                                 .values("id", "display_name"))})
@@ -61,7 +65,7 @@ def worker_request(request, action):
     technician = int(fields["technician"])
     if not 0 < technician < 2**63 or not 1000 <= visit_date.year <= 9998:
         raise ValueError
-    changing = action == "status"
+    changing = action in ("status", "save-report")
     day = lock_dispatch_day(visit_date) if changing else DispatchDay.objects.filter(visit_date=visit_date).first()
     team, crew = worker_team(day, visit_date, technician)
     if not team and action == "schedule":
@@ -85,20 +89,40 @@ def worker_request(request, action):
     booking = visits.filter(receipt_no=fields["receipt"]).first()
     if not booking:
         raise missing
-    if action == "photo":
+    if action == "report":
+        report = getattr(booking, "job_report", None)
+        if not report and leader and booking.status == "IN_PROGRESS":
+            # Visits started before report support have only status history.
+            report = start_report(booking, technician)
+        return JsonResponse({"report": report_data(report) if report else None})
+    if action in ("photo", "job-photo"):
         photo_id = int(fields["photo"])
         if not 0 < photo_id < 2**63:
             raise ValueError
+        if action == "job-photo":
+            return photo_response(booking.receipt_no, photo_id)
         return booking_photo(request, booking.receipt_no, photo_id)
     if not leader:
         raise BookingError("대표 기사만 작업 상태를 변경할 수 있습니다.", 403)
     if int(fields["team"]) != team.pk:
         raise missing
+    if action == "save-report":
+        if booking.status != "IN_PROGRESS" or fields["version"] != visit_version(booking_detail(booking), booking.assignment):
+            raise BookingError("작업 중인 최신 예약에서만 저장할 수 있습니다.", 409)
+        report = start_report(booking, technician)
+        save_draft(report, request, created_files)
+        return JsonResponse(report_data(report))
     target = fields["status"]
+    if target == "COMPLETED" and booking.status in ("PARTIAL", "UNABLE"):
+        return JsonResponse(visit_data(booking, leader))
     if target != booking.status:
         version = visit_version(booking_detail(booking), booking.assignment)
         if target != next_status(booking.status) or fields["version"] != version:
             raise BookingError("예약이 변경되었거나 작업 순서가 다릅니다. 일정을 새로고침해 주세요.", 409)
+        if target == "IN_PROGRESS":
+            start_report(booking, technician)
+        if target == "COMPLETED":
+            target = finish_report(start_report(booking, technician), fields)
         BookingStatusHistory.objects.create(
             booking=booking, previous_status=booking.status, new_status=target,
             changed_at=datetime.now(timezone.utc).replace(tzinfo=None),
@@ -114,8 +138,20 @@ def worker_request(request, action):
 def worker(request, action):
     if not settings.DEBUG:
         return JsonResponse({"message": "기사 선택은 로컬 테스트 환경에서만 사용할 수 있습니다."}, status=403)
+    if int(request.META.get("CONTENT_LENGTH") or 0) > settings.BOOKING_MAX_REQUEST_BYTES:
+        return JsonResponse({"message": "사진을 나누어 저장해 주세요."}, status=413)
+    created_files = []
     try:
-        return worker_request(request, action)
+        try:
+            return worker_request(request, action, created_files)
+        except Exception:
+            if created_files:
+                saved = set(JobPhoto.objects.filter(storage_key__in=[p.name for p in created_files])
+                            .values_list("storage_key", flat=True))
+                clean_up_photos(p for p in created_files if p.name not in saved)
+            raise
+    except OSError:
+        return JsonResponse({"message": "작업 사진을 저장하지 못했습니다."}, status=503)
     except BookingError as error:
         return JsonResponse({"message": str(error)}, status=error.status)
     except (ValueError, KeyError, OverflowError):

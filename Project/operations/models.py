@@ -92,6 +92,8 @@ class ConsultationAnalysis(models.Model):
 
 
 class JobReport(models.Model):
+    revision = models.PositiveIntegerField(default=0)
+    outcome = models.CharField(max_length=16, blank=True)
     started_at = models.DateTimeField()
     completed_at = models.DateTimeField(blank=True, null=True)
     notes = models.TextField(blank=True)
@@ -105,7 +107,20 @@ class JobReport(models.Model):
         ]
 
 
+class JobTarget(models.Model):
+    report = models.ForeignKey(JobReport, on_delete=models.PROTECT, related_name="targets")
+    booking_item = models.OneToOneField("bookings.BookingItem", on_delete=models.PROTECT)
+    checklist = models.JSONField(default=list)
+    outcome = models.CharField(max_length=16, blank=True)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        db_table = "job_targets"
+
+
 class JobPhoto(models.Model):
+    target = models.ForeignKey(JobTarget, on_delete=models.PROTECT, null=True, related_name="photos")
+    digest = models.CharField(max_length=64, blank=True)
     stage = models.CharField(choices=[('BEFORE', '작업 전'), ('AFTER', '작업 후')], max_length=6)
     storage_key = models.CharField(max_length=255, unique=True)
     content_type = models.CharField(max_length=80)

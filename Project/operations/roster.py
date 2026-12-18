@@ -6,7 +6,7 @@ from django.db.models import Q
 from .models import DispatchDay, DispatchDayTeam, DispatchTeam, TeamMembership, Technician, VisitAssignment
 
 DISPATCHABLE_STATUSES = ("CONFIRMED", "ASSIGNED")
-FIELD_STATUSES = ("ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS", "COMPLETED")
+FIELD_STATUSES = ("ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS", "COMPLETED", "PARTIAL", "UNABLE")
 TEAM_COLORS = ("#1d4ed8", "#047857", "#7e22ce", "#b45309", "#be185d", "#0e7490")
 
 

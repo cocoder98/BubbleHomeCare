@@ -300,7 +300,23 @@ class OperationsTests(TestCase):
         self.assertEqual(advance("EN_ROUTE", team=999999).status_code, 404)
         self.assertEqual(advance("EN_ROUTE", version="stale").status_code, 409)
         self.assertEqual(self.client.post("/api/worker/photo", {**payload, "photo": 1, "technician": 999999}).status_code, 404)
+        BookingItem.objects.create(booking=first, service=Service.objects.get(code="AC_WALL"))
+        payload["version"] = self.client.post(schedule, fields).json()["visits"][0]["version"]
         for status in ("EN_ROUTE", "ARRIVED", "IN_PROGRESS", "COMPLETED"):
+            if status == "COMPLETED":
+                payload["revision"] = 0
+                self.assertEqual(advance(status).status_code, 409)
+                report = first.job_report
+                report.notes = "정상 작업"
+                report.save()
+                target = report.targets.get()
+                target.outcome = "DONE"
+                for check in target.checklist:
+                    check["checked"] = True
+                target.save()
+                for stage in ("BEFORE", "AFTER"):
+                    JobPhoto.objects.create(report=report, target=target, stage=stage, storage_key=stage,
+                                            content_type="image/png", file_size_bytes=1, created_at=self.visit)
             result = advance(status)
             self.assertEqual(result.status_code, 200, result.content)
             self.assertEqual(result.json()["status"], status)

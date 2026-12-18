@@ -138,7 +138,7 @@ def manage_booking(request, receipt_no):
             if not booking:
                 return JsonResponse({"message": "예약을 찾을 수 없습니다."}, status=404)
             detail = booking_detail(booking)
-        detail["canEdit"] = True
+        detail["canEdit"] = not Booking.objects.filter(receipt_no=receipt_no, job_report__isnull=False).exists()
         existing_codes = {item["serviceCode"] for item in detail["items"] if item["serviceCode"]}
         detail["services"] = list(Service.objects.filter(Q(is_active=True) | Q(code__in=existing_codes))
                                   .order_by("name", "code").values("code", "name"))
