@@ -200,7 +200,19 @@ def attach_item_photos(item, photos, created_files, now):
         )
 
 
-def insert_booking(key, booking, photos, request_fingerprint, receipt_no, created_files):
+def save_visit_coordinates(booking, payload):
+    from operations.models import BookingVisitLocation
+    from operations.tmap import selected_address
+
+    selection = selected_address(payload)
+    if selection and selection.get("coordinates"):
+        latitude, longitude = selection["coordinates"]
+        BookingVisitLocation.objects.update_or_create(
+            booking=booking, defaults={"latitude": latitude, "longitude": longitude},
+        )
+
+
+def insert_booking(key, booking, photos, request_fingerprint, receipt_no, created_files, payload):
     with transaction.atomic():
         now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
         booked = Booking.objects.create(
@@ -216,6 +228,7 @@ def insert_booking(key, booking, photos, request_fingerprint, receipt_no, create
             idempotency_key=key,
             request_fingerprint=request_fingerprint,
         )
+        save_visit_coordinates(booked, payload)
         codes = {item["serviceCode"] for item in booking["items"] if item["serviceCode"] is not None}
         services = {
             service.code: service
@@ -268,7 +281,7 @@ def create_booking(key, payload, files):
     receipt_no = f"BHC-{uuid4().hex.upper()}"
     created_files = []
     try:
-        return insert_booking(key, booking, photos, request_fingerprint, receipt_no, created_files)
+        return insert_booking(key, booking, photos, request_fingerprint, receipt_no, created_files, payload)
     except BookingError:
         clean_up_photos(created_files)
         raise

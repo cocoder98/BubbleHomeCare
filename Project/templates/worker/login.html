@@ -1,1 +1,10 @@
-${field('기사 계정','account','박기사')}${btn('데모 로그인',"go('오늘의 일정')",true)}
+<div class="card">
+    <label for="worker-select">테스트 기사 선택</label>
+    <select id="worker-select">
+        <option value="">${technicians.length ? '기사를 선택하세요' : '관리자에서 기사를 먼저 등록하세요'}</option>
+        ${technicians.map(t => `<option value="${t.id}" ${String(t.id) === workerId ? 'selected' : ''}>${esc(t.display_name)} · #${t.id}</option>`).join('')}
+    </select>
+    <label for="worker-date">방문일</label>
+    <input id="worker-date" type="date" value="${esc(workerDate)}">
+    <button type="button" onclick="render()">일정 새로고침</button>
+</div>

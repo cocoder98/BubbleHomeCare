@@ -267,6 +267,77 @@ class OperationsTests(TestCase):
                 self.assertFalse(BookingVisitLocation.objects.filter(booking=booking).exists())
 
     @override_settings(DEBUG=False)
+    def test_worker_selector_disabled_outside_debug(self):
+        self.assertEqual(self.client.post("/api/worker/technicians").status_code, 403)
+
+    @override_settings(DEBUG=True)
+    def test_worker_schedule_permissions_sequence_and_retry(self):
+        leader = Technician.objects.create(account=self.worker, display_name="대표")
+        member = Technician.objects.create(account=self.manager, display_name="동료")
+        day = DispatchDay.objects.create(visit_date=self.visit.date(), revision=1)
+        group = DispatchDayTeam.objects.create(day=day, team=self.team)
+        group.members.add(member, leader)
+        first = self.booking("visit-first")
+        second = self.booking("visit-second")
+        self.assign(second, self.team, 2)
+        self.assign(first, self.team, 1)
+        self.booking("unassigned")
+        fields = {"technician": leader.pk, "date": str(day.visit_date)}
+        schedule = "/api/worker/schedule"
+        rows = self.client.post(schedule, fields).json()["visits"]
+        self.assertEqual([r["receiptNo"] for r in rows], ["visit-first", "visit-second"])
+        self.assertEqual(self.client.post(schedule, {**fields, "technician": 999999}).json()["visits"], [])
+        self.assertEqual(self.client.post(schedule, {**fields, "date": "2026-12-11"}).json()["visits"], [])
+        self.assertIsNone(self.client.post(schedule, {**fields, "technician": member.pk}).json()["visits"][0]["next"])
+        payload = {**fields, "receipt": first.receipt_no, "team": self.team.pk, "version": rows[0]["version"]}
+
+        def advance(status, **changes):
+            return self.client.post("/api/worker/status", {**payload, "status": status, **changes})
+
+        self.assertEqual(advance("COMPLETED").status_code, 409)
+        self.assertEqual(advance("EN_ROUTE", technician=member.pk).status_code, 403)
+        self.assertEqual(advance("EN_ROUTE", technician=999999).status_code, 404)
+        self.assertEqual(advance("EN_ROUTE", team=999999).status_code, 404)
+        self.assertEqual(advance("EN_ROUTE", version="stale").status_code, 409)
+        self.assertEqual(self.client.post("/api/worker/photo", {**payload, "photo": 1, "technician": 999999}).status_code, 404)
+        for status in ("EN_ROUTE", "ARRIVED", "IN_PROGRESS", "COMPLETED"):
+            result = advance(status)
+            self.assertEqual(result.status_code, 200, result.content)
+            self.assertEqual(result.json()["status"], status)
+            self.assertEqual(advance(status).status_code, 200)
+            self.assertEqual(first.bookingstatushistory_set.filter(new_status=status).count(), 1)
+            payload["version"] = result.json()["version"]
+        self.assertEqual(advance("IN_PROGRESS").status_code, 409)
+        self.assertEqual(self.client.post(schedule, fields).json()["visits"][0]["status"], "COMPLETED")
+        locked = self.client.post("/api/admin/orders/teams", {
+            "date": fields["date"], "revision": 1, "teams": [{"id": self.team.code, "members": [str(member.pk)]}],
+        }, content_type="application/json")
+        self.assertEqual(locked.status_code, 409)
+        self.assign(second)
+        self.assertEqual(advance("EN_ROUTE", receipt=second.receipt_no).status_code, 404)
+        self.assertEqual(len(self.client.post(schedule, fields).json()["visits"]), 1)
+
+    @override_settings(TMAP_REST_APP_KEY="test")
+    @patch("operations.tmap.urlopen")
+    def test_signed_search_coordinates_follow_booking(self, fetch):
+        fetch.return_value = BytesIO(json.dumps({"coordinateInfo": {"coordinate": [{
+            "city_do": "서울", "newRoadName": "세종대로", "newBuildingIndex": "110",
+            "newLat": "37.566317", "newLon": "126.977829",
+        }]}}).encode())
+        result = self.client.post("/api/bookings/address-search", {"query": "서울 세종대로 110"},
+                                  content_type="application/json").json()["results"][0]
+        payload = {"customerName": "테스트", "customerPhone": "01000000000", "visitAddress": result["address"],
+                   "addressSelectionToken": result["selectionToken"], "preferredVisitAt": self.visit.isoformat(),
+                   "items": [{"serviceCode": "AC_WALL"}], "coordinates": [1, 1]}
+        for _ in range(2):
+            response = self.client.post("/api/bookings", {"booking": json.dumps(payload)},
+                                        headers={"Idempotency-Key": "worker-test"})
+            self.assertEqual(response.status_code, 200)
+        booking = Booking.objects.get(receipt_no=response.json()["receiptNo"])
+        self.assertEqual(float(booking.visit_location.latitude), 37.566317)
+        self.assertEqual(float(booking.visit_location.longitude), 126.977829)
+
+    @override_settings(DEBUG=False)
     def test_remote_admin_access_without_login(self):
         remote = {"REMOTE_ADDR": "192.0.2.1"}
         for url in (

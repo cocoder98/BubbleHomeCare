@@ -27,10 +27,9 @@ from bookings.views import allow_lookup, read_booking, submit_booking
 from .dispatch import assign_bookings_for_visit
 from .models import DispatchDay, DispatchDayTeam, DispatchTeam, Technician, VisitAssignment
 from .roster import DISPATCHABLE_STATUSES, active_day_teams, day_member_ids, save_daily_roster
-from .tmap import search_addresses
+from .tmap import ADDRESS_SELECTION_SALT, search_addresses, selected_address
 
 logger = logging.getLogger(__name__)
-ADDRESS_SELECTION_SALT = "operations.tmap.booking-address"
 
 
 def visit_date(value):
@@ -82,15 +81,8 @@ def add_booking(request):
 
 
 def validate_address_selection(payload):
-    token = payload.get("addressSelectionToken") if isinstance(payload, dict) else None
-    if isinstance(token, str) and len(token) <= 2048:
-        try:
-            selected_address = signing.loads(token, salt=ADDRESS_SELECTION_SALT, max_age=86400)
-            if isinstance(selected_address, str) and payload.get("visitAddress") == selected_address:
-                return
-        except signing.BadSignature:
-            pass
-    raise BookingError("TMAP 검색 결과에서 방문 주소를 선택해 주세요.")
+    if not selected_address(payload):
+        raise BookingError("TMAP 검색 결과에서 방문 주소를 선택해 주세요.")
 
 
 @never_cache
@@ -125,7 +117,8 @@ def address_search_response(request):
         return JsonResponse({"message": "TMAP 주소 검색 키가 설정되지 않았습니다."}, status=503)
     try:
         return JsonResponse({"results": [
-            {**result, "selectionToken": signing.dumps(result["address"], salt=ADDRESS_SELECTION_SALT)}
+            {**result, "selectionToken": signing.dumps(result if result.get("coordinates") else result["address"],
+                                                       salt=ADDRESS_SELECTION_SALT)}
             for result in search_addresses(query.strip(), key)
         ]})
     except (OSError, ValueError, KeyError, TypeError, AttributeError):

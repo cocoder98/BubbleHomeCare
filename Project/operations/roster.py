@@ -6,6 +6,7 @@ from django.db.models import Q
 from .models import DispatchDay, DispatchDayTeam, DispatchTeam, TeamMembership, Technician, VisitAssignment
 
 DISPATCHABLE_STATUSES = ("CONFIRMED", "ASSIGNED")
+FIELD_STATUSES = ("ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS", "COMPLETED")
 TEAM_COLORS = ("#1d4ed8", "#047857", "#7e22ce", "#b45309", "#be185d", "#0e7490")
 
 
@@ -91,6 +92,16 @@ def save_daily_roster(visit_date, revision, selections, new_technicians):
         route__visit_date=visit_date, route__team__isnull=False, booking__status__in=DISPATCHABLE_STATUSES,
     ).exclude(route__team_id__in=team_ids).exists():
         raise ValidationError("예약이 배정된 팀은 제외할 수 없습니다. 먼저 해당 예약을 이동하거나 배정을 해제해 주세요.")
+
+    # Keep the crew attached to visits that already started.
+    running = set(VisitAssignment.objects.filter(
+        route__visit_date=visit_date, route__team__isnull=False, booking__status__in=FIELD_STATUSES[1:],
+    ).values_list("route__team_id", flat=True))
+    if running:
+        previous = day_member_ids(visit_date, day, running)
+        proposed = {teams[code].pk: set(details["members"]) for code, details in selections.items()}
+        if any(proposed.get(pk) != set(previous.get(pk, [])) for pk in running):
+            raise ValidationError("이동을 시작했거나 완료된 방문의 팀 구성은 변경할 수 없습니다.")
 
     day.teams.exclude(team_id__in=team_ids).delete()
     for code, details in selections.items():

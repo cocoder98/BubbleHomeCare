@@ -8,7 +8,7 @@ from django.db import DatabaseError, transaction
 from .models import Booking, BookingItemPhoto, Service
 from .photos import clean_up_photos
 from .services import (
-    MAX_BOOKING_TARGETS, BookingError, attach_item_photos, booking_photos, normalize_booking,
+    MAX_BOOKING_TARGETS, BookingError, attach_item_photos, booking_photos, normalize_booking, save_visit_coordinates,
 )
 
 
@@ -98,6 +98,7 @@ def update_booking(receipt_no, payload, files, *, validate_address, check_bookin
             booking.preferred_visit_at = datetime.fromisoformat(updated["preferredVisitAt"])
             booking.customer_note = updated["customerNote"]
             booking.save(update_fields=["customer_name", "customer_phone", "visit_address", "visit_address_detail", "preferred_visit_at", "customer_note"])
+            save_visit_coordinates(booking, payload)
             result = booking_detail(booking)
             transaction.on_commit(lambda: clean_up_photos(removed_files), robust=True)
             return result

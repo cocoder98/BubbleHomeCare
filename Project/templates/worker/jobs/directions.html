@@ -1,1 +1,6 @@
-${info(r)}<p>지도 API 미연동 · 가상 주소입니다.</p>${btn('주소 복사',"navigator.clipboard?.writeText(current().address).then(()=>toast('복사 완료')).catch(()=>toast('복사 권한 없음'))")}
+<section class="card">
+    <h2>방문 주소</h2><p>${esc(address)}</p>
+    <a href="${esc(route)}">${visit.coordinates ? 'TMAP 길 안내' : 'TMAP에서 주소 검색'}</a>
+    <button type="button" data-copy>주소 복사</button>
+    ${page === '길 안내' ? btn('작업 상세', "go('작업 상세')") : ''}
+</section>

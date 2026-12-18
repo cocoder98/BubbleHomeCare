@@ -161,6 +161,7 @@ function readBooking(form, originalItems = [], originalAddress) {
 
 const bookingStatusLabels = {
     RECEIVED: '접수', CONFIRMED: '예약 확정', ASSIGNED: '배정 완료',
+    EN_ROUTE: '이동 중', ARRIVED: '현장 도착', IN_PROGRESS: '작업 중',
     COMPLETED: '작업 완료', CANCELLED: '취소',
 };
 function bookingBody(form, booking, original, identity) {

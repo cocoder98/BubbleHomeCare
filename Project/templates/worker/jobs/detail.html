@@ -1,1 +1,17 @@
-${info(r)}${btn('작업 시작',"if(current().status==='배정 완료')update('status','작업 중');else toast('배정 완료 상태에서 시작하세요')",true)}<p>${btn('길 안내',"go('길 안내')")} ${btn('매뉴얼',"go('제품 매뉴얼')")}</p>${btn('체크리스트',"go('작업 체크리스트')",true)}
+<section class="card">
+    <button onclick="go('내 일정')">일정 목록</button>
+    <h2>${esc(visit.customerName)} · ${esc(visit.confirmedVisitAt.slice(11))}</h2>
+    <a href="tel:${esc(visit.customerPhone)}">${esc(visit.customerPhone)} 전화</a>
+    <p>요청사항 · ${esc(visit.customerNote || '없음')}</p>
+    <span class="tag">${esc(bookingStatusLabels[visit.status])}</span>
+    ${visit.next ? `<button class="primary" data-advance>${({EN_ROUTE:'출발', ARRIVED:'도착 확인', IN_PROGRESS:'작업 시작', COMPLETED:'작업 완료'})[visit.next]}</button>`
+        : !leader ? '<p>대표 기사만 상태를 변경할 수 있습니다.</p>' : ''}
+    <p role="alert"></p>
+</section>
+${directions}
+<section class="card"><h2>작업 대상 · ${visit.items.length}대</h2>
+    ${visit.items.map((item,i) => `<p><strong>${i+1}. ${esc(item.serviceName || '서비스 미지정')}</strong>
+        ${esc([item.label,item.model].filter(Boolean).join(' · '))}</p>
+        ${item.photoIds.map((photo,j) => `<button data-photo="${esc(photo)}">제품 ${i+1} 사진 ${j+1}</button>`).join('')}`).join('')}
+    ${btn('제품 매뉴얼',"go('제품 매뉴얼')")}
+</section>
