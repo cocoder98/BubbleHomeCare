@@ -18,7 +18,11 @@ function admin() {
         case 'AI 상담 분석':
             return card('STT 및 요약 검수', `{% include "admin/support/analysis.html" %}`);
         case '고객 관리':
-            return card('고객 목록', `{% include "admin/bookings/customers.html" %}`);
+            queueMicrotask(loadCustomers);
+            return `{% include "admin/bookings/customers.html" %}`;
+        case '기사 정산':
+            queueMicrotask(loadSettlements);
+            return `{% include "admin/settlements.html" %}`;
         case '제품 관리':
             return card('제품 마스터', `{% include "admin/catalog/products.html" %}`);
         case '모델 매뉴얼':

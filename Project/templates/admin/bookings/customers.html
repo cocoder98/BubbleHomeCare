@@ -1,1 +1,12 @@
-${table(data)}
+<div class="analytics" id="customers">
+    <form class="card">
+        <div class="stats-tools">
+            <label>고객 검색<input name="q" placeholder="이름 · 연락처 · 예약번호"></label>
+            <label>이용 구분<select name="returning"><option value="0">전체 고객</option><option value="1">재방문 고객</option></select></label>
+            <button class="primary">조회</button>
+        </div>
+        <small>이름과 연락처가 같은 고객의 완료·부분 완료 예약이 2건 이상이면 재방문으로 표시합니다.</small>
+    </form>
+    <p role="status"></p>
+    <div data-results></div>
+</div>

@@ -121,6 +121,7 @@ def sales(start, end, period="day", detailed=True):
                     add(services[name], kind, share)
             transactions.append({
                 "at": local.isoformat(timespec="seconds"), "receipt": booking.receipt_no,
+                "workerId": report.technician_id if report else None,
                 "customer": booking.customer_name, "kind": kind, "method": row["method"], "amount": value,
             })
     transactions.sort(key=lambda r: r["at"], reverse=True)

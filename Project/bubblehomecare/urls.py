@@ -11,7 +11,7 @@ from bookings import views
 from operations import views as operations_views
 from operations import chat as chat_views
 from operations.worker import worker
-from operations import analytics, billing, reports
+from operations import analytics, billing, reports, management_views
 
 home = ensure_csrf_cookie(TemplateView.as_view(template_name="BubbleHomeCare.html"))
 
@@ -30,6 +30,8 @@ urlpatterns = [
     path("dispatch-map/", dispatch_map, name="dispatch_map"),
     *[path(f"api/worker/{action}", worker, {"action": action})
       for action in ("technicians", "schedule", "status", "photo", "report", "save-report", "job-photo", "billing", "bill")],
+    path("api/admin/customers", management_views.customers),
+    path("api/admin/settlements", management_views.settlements),
     path("api/admin/dashboard", analytics.dashboard),
     path("api/admin/revenue", analytics.revenue),
     path("api/admin/billing", billing.admin_billing),

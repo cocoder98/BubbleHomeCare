@@ -397,3 +397,28 @@ class WorkCase(models.Model):
                 name='work_case_published_after_approval',
             ),
         ]
+
+
+class CustomerMemo(models.Model):
+    identity = models.CharField(max_length=64, unique=True)
+    note = models.TextField(max_length=1000)
+    revision = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField()
+
+
+class TechnicianSettlement(models.Model):
+    technician = models.ForeignKey(Technician, on_delete=models.PROTECT)
+    month = models.DateField()
+    revision = models.PositiveIntegerField(default=0)
+    net = models.BigIntegerField()
+    rate = models.PositiveSmallIntegerField()
+    adjustment = models.IntegerField()
+    reason = models.CharField(max_length=300, blank=True)
+    amount = models.BigIntegerField()
+    confirmed_at = models.DateTimeField(null=True)
+    paid_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["technician", "month"], name="unique_worker_month"),
+        ]
